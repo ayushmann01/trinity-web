@@ -144,6 +144,14 @@ describe('criteriaTree scoring', () => {
       { count: 4, points: 2 },
       { count: 6, points: 3 },
     ])
+    expect(normalizeCountRules({ min_selections: 3, max_selections: 4 })).toEqual({
+      min_selections: 3,
+      max_selections: 4,
+    })
+    expect(countThresholds({ min_selections: 3, max_selections: 4 })).toEqual([])
+    expect(countThresholds({ min_selections: 3, max_selections: 4 }, 1)).toEqual([
+      { count: 3, points: 1 },
+    ])
   })
 
   it('scores P12 irrigation: 1 point for any three strategies, 0 for two (rules { "3": 1 })', () => {
@@ -207,6 +215,68 @@ describe('criteriaTree scoring', () => {
     expect(score(targetPtShape, [16106, 16107, 16108]).criteria[0]?.points_attempted).toBe(1)
     expect(score(targetPtShape, [16106, 16107]).criteria[0]?.points_attempted).toBe(0)
     expect(selectionError(rows, [16106, 16107, 16108])).toBeNull()
+  })
+
+  it('scores P12 irrigation from live min_selections/max_selections rules (id 16105)', () => {
+    const rows = materializeCatalog([
+      {
+        id: 16105,
+        criteria_id: 'P12',
+        title: 'Use water efficient irrigation systems such as: (1 point for any three strategies)',
+        max_points: 1,
+        criteria_state: 'SUB_ROOT',
+        rules: { min_selections: 3, max_selections: 4 },
+        children: [
+          { id: 16106, title: 'Sprinklers', max_points: 1, criteria_state: 'SUB_NODE', criteria_status: 'BINARY' },
+          { id: 16107, title: 'Drip irrigation', max_points: 1, criteria_state: 'SUB_NODE', criteria_status: 'BINARY' },
+          {
+            id: 16108,
+            title: 'Time base controller',
+            max_points: 1,
+            criteria_state: 'SUB_NODE',
+            criteria_status: 'BINARY',
+          },
+          { id: 16109, title: 'Moisture sensor', max_points: 1, criteria_state: 'SUB_NODE', criteria_status: 'BINARY' },
+        ],
+      },
+    ])
+
+    const two = score(rows, [16106, 16107])
+    expect(two.criteria[0]).toMatchObject({ points_attempted: 0, points_maybe: 0, max_points: 1 })
+    expect(two.summary.points_attempted).toBe(0)
+
+    const three = score(rows, [16106, 16107, 16108])
+    expect(three.criteria[0]).toMatchObject({ points_attempted: 1, points_maybe: 0, max_points: 1 })
+    expect(three.criteria[0]?.children.map((child) => child.points_attempted)).toEqual([0, 0, 0, 0])
+    expect(three.summary.points_attempted).toBe(1)
+
+    const four = score(rows, [16106, 16107, 16108, 16109])
+    expect(four.criteria[0]?.points_attempted).toBe(1)
+    expect(four.summary.points_attempted).toBe(1)
+
+    const twoYesOneMaybe = score(rows, [16106, 16107], [16108])
+    expect(twoYesOneMaybe.criteria[0]).toMatchObject({ points_attempted: 0, points_maybe: 1 })
+
+    expect(selectionError(rows, [16106, 16107, 16108, 16109])).toBeNull()
+
+    const asNode = materializeCatalog([
+      {
+        id: 16105,
+        title: 'Irrigation',
+        max_points: 1,
+        criteria_state: 'NODE',
+        rules: { min_selections: 3, max_selections: 4 },
+        children: [
+          { id: 16106, title: 'A', max_points: 1, criteria_state: 'SUB_NODE', criteria_status: 'BINARY' },
+          { id: 16107, title: 'B', max_points: 1, criteria_state: 'SUB_NODE', criteria_status: 'BINARY' },
+          { id: 16108, title: 'C', max_points: 1, criteria_state: 'SUB_NODE', criteria_status: 'BINARY' },
+          { id: 16109, title: 'D', max_points: 1, criteria_state: 'SUB_NODE', criteria_status: 'BINARY' },
+        ],
+      },
+    ])
+    expect(score(asNode, [16106, 16107]).criteria[0]?.points_attempted).toBe(0)
+    expect(score(asNode, [16106, 16107, 16108]).criteria[0]?.points_attempted).toBe(1)
+    expect(score(asNode, [16106, 16107, 16108, 16109]).criteria[0]?.points_attempted).toBe(1)
   })
 
   it('scores P13 energy meters: 2 points for four, 3 for six, 0 below (both rule encodings)', () => {

@@ -52,6 +52,12 @@ describe('recordFromNode rules', () => {
     })
   })
 
+  it('keeps live min_selections / max_selections maps used by P12 id 16105', () => {
+    expect(
+      recordFromNode({ id: 16105, rules: { min_selections: 3, max_selections: 4 } }).rules,
+    ).toEqual({ min_selections: 3, max_selections: 4 })
+  })
+
   it('flattens array {count, points} tiers used by some catalog rows', () => {
     expect(
       recordFromNode({

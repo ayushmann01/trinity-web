@@ -26,7 +26,7 @@ export function pointsLabel(points: number): string {
 }
 
 export function calculatorCopy(node: CriteriaNode): string | null {
-  const thresholds = countThresholds(node.rules)
+  const thresholds = countThresholds(node.rules, node.max_points)
   if (thresholds.length === 0) return null
   const parts = thresholds
     .sort((a, b) => a.count - b.count)

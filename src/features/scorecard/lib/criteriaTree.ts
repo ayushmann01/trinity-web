@@ -102,9 +102,11 @@ function countPointsPair(obj: Record<string, unknown>): { count: number; points:
 
 /**
  * Flattens catalog `rules` JSON into integer keys the scorer understands.
- * Live rows use `{ "3": 1 }` or `{ target_pt_1: 3 }` (count → points). Nested
- * `{ count, points }` objects and arrays of those pairs are normalized to the
- * same `{ "3": 1 }` shape.
+ * Live rows use `{ "3": 1 }`, `{ target_pt_1: 3 }` (count → points), or
+ * `{ min_selections, max_selections }` (award parent max_points at min count).
+ * Nested `{ count, points }` objects and arrays of those pairs are normalized
+ * to the same `{ "3": 1 }` shape. `min_selections` / `max_selections` are kept
+ * as named keys so scoring and validation can read them.
  */
 export function normalizeCountRules(value: unknown): Record<string, number> | null {
   let source: unknown = value
@@ -145,53 +147,75 @@ function integerRules(rules: CriteriaRecord['rules']): Record<string, number> | 
 }
 
 function selectionLimit(
-  rules: CriteriaRecord['rules'],
+  rules: CriteriaRecord['rules'] | unknown,
   key: 'max_selections' | 'min_selections',
 ): number | undefined {
-  const value = rules?.[key]
-  return Number.isInteger(value) ? value : undefined
+  const normalized = normalizeCountRules(rules)
+  const value = asInt(normalized?.[key])
+  if (value !== null && value >= 0) return value
+  return undefined
 }
 
 type CountThreshold = { count: number; points: number }
 
-export function countThresholds(rules: CriteriaRecord['rules'] | unknown): CountThreshold[] {
+export function countThresholds(
+  rules: CriteriaRecord['rules'] | unknown,
+  parentMaxPoints = 0,
+): CountThreshold[] {
   const normalized = normalizeCountRules(rules)
-  if (!normalized) return []
   const byCount = new Map<number, number>()
-  for (const [key, value] of Object.entries(normalized)) {
-    if (!Number.isInteger(value)) continue
-    const targetPoints = /^(?:target_pt_|pt_|points_)(\d+)$/.exec(key)
-    if (targetPoints) {
-      const count = value
-      const points = Number(targetPoints[1])
-      byCount.set(count, Math.max(byCount.get(count) ?? 0, points))
-      continue
+  if (normalized) {
+    for (const [key, value] of Object.entries(normalized)) {
+      if (!Number.isInteger(value)) continue
+      const targetPoints = /^(?:target_pt_|pt_|points_)(\d+)$/.exec(key)
+      if (targetPoints) {
+        const count = value
+        const points = Number(targetPoints[1])
+        byCount.set(count, Math.max(byCount.get(count) ?? 0, points))
+        continue
+      }
+      if (/^\d+$/.test(key)) {
+        const count = Number(key)
+        byCount.set(count, Math.max(byCount.get(count) ?? 0, value))
+      }
     }
-    if (/^\d+$/.test(key) && key !== 'max_selections' && key !== 'min_selections') {
-      const count = Number(key)
-      byCount.set(count, Math.max(byCount.get(count) ?? 0, value))
+  }
+  // Live P12: `{ min_selections: 3, max_selections: 4 }` — award parent max
+  // once the selected-child count meets min. Only used when no explicit
+  // count→points tiers are present so `{ "4": 2, "6": 3 }` is unchanged.
+  if (byCount.size === 0) {
+    const minSelections = selectionLimit(normalized ?? rules, 'min_selections')
+    if (minSelections !== undefined && minSelections > 0 && parentMaxPoints > 0) {
+      byCount.set(minSelections, parentMaxPoints)
     }
   }
   return [...byCount.entries()].map(([count, points]) => ({ count, points }))
 }
 
 function pointsForSelectionCount(row: CriteriaRecord, selectedCount: number): number {
+  const maxSelections = selectionLimit(row.rules, 'max_selections')
+  const count =
+    maxSelections !== undefined ? Math.min(selectedCount, maxSelections) : selectedCount
   let awarded = 0
-  for (const threshold of countThresholds(row.rules)) {
-    if (selectedCount >= threshold.count) awarded = Math.max(awarded, threshold.points)
+  for (const threshold of countThresholds(row.rules, row.max_points)) {
+    if (count >= threshold.count) awarded = Math.max(awarded, threshold.points)
   }
   return row.max_points > 0 ? Math.min(row.max_points, awarded) : awarded
 }
 
 export function isCountBasedParent(
-  row: Pick<CriteriaRecord, 'criteria_state' | 'rules'> & { children?: unknown[] },
+  row: Pick<CriteriaRecord, 'criteria_state' | 'rules'> & {
+    children?: unknown[]
+    max_points?: number
+  },
   childCount = row.children?.length ?? 0,
 ): boolean {
   if (childCount <= 0) return false
   const state = normalizeCriteriaState(row.criteria_state)
   if (state === 'BRANCH') return false
   if (state === 'SUB_ROOT') return true
-  return countThresholds(row.rules).length > 0
+  if (selectionLimit(row.rules, 'min_selections') !== undefined) return true
+  return countThresholds(row.rules, row.max_points ?? 0).length > 0
 }
 
 export function criteriaLabel(row: Pick<CriteriaRecord, 'id' | 'criteria_id' | 'title' | 'description'>): string {
