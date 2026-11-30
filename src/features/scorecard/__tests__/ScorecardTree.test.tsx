@@ -281,4 +281,100 @@ describe('ScorecardTree detail actions', () => {
     expect(screen.getByTestId('note-1')).toHaveValue('Need a drip layout')
     expect(within(screen.getByTestId('selected-criterion-header')).getByTestId('note-1')).toBeInTheDocument()
   })
+
+  it('hides maybe/yes/target chips on min_selections children even when the parent is NODE', () => {
+    renderPanel(
+      node({
+        id: 16100,
+        title: 'Irrigation Best Practices',
+        criteria_id: 'P12',
+        max_points: 1,
+        children: [
+          node({
+            id: 16105,
+            parent_id: 16100,
+            title: 'Use water efficient irrigation systems such as: (1 point for any three strategies)',
+            criteria_id: 'P12',
+            criteria_state: 'NODE',
+            rules: { min_selections: 3, max_selections: 4 },
+            max_points: 1,
+            points_attempted: 1,
+            points_maybe: 0,
+            children: [
+              node({
+                id: 16106,
+                parent_id: 16105,
+                criteria_id: 'P12.1',
+                title: 'Sprinklers',
+                criteria_state: 'SUB_NODE',
+                selectable: true,
+                attempted: true,
+                attempt_state: 'YES',
+                points_attempted: 0,
+                max_points: 1,
+              }),
+            ],
+          }),
+        ],
+      }),
+    )
+
+    expect(within(screen.getByTestId('criterion-16105')).getByLabelText('0 maybe, 1 yes, 1 max')).toBeInTheDocument()
+    expect(within(screen.getByTestId('criterion-16106')).queryByLabelText(/maybe.*yes.*max/)).not.toBeInTheDocument()
+  })
+
+  it('hides maybe/yes/target chips on count-based selection children but keeps the parent chips', () => {
+    renderPanel(
+      node({
+        id: 16100,
+        title: 'Irrigation Best Practices',
+        criteria_id: 'P12',
+        max_points: 1,
+        children: [
+          node({
+            id: 16105,
+            parent_id: 16100,
+            title: 'Use water efficient irrigation systems such as: (1 point for any three strategies)',
+            criteria_id: 'P12',
+            criteria_state: 'SUB_ROOT',
+            rules: { '3': 1 },
+            max_points: 1,
+            points_attempted: 1,
+            points_maybe: 0,
+            children: [
+              node({
+                id: 16106,
+                parent_id: 16105,
+                criteria_id: 'P12.1',
+                title: 'Sprinklers',
+                criteria_state: 'SUB_NODE',
+                selectable: true,
+                attempted: true,
+                attempt_state: 'YES',
+                points_attempted: 0,
+                max_points: 1,
+              }),
+              node({
+                id: 16107,
+                parent_id: 16105,
+                criteria_id: 'P12.2',
+                title: 'Drip irrigation',
+                criteria_state: 'SUB_NODE',
+                selectable: true,
+                attempted: true,
+                attempt_state: 'YES',
+                points_attempted: 0,
+                max_points: 1,
+              }),
+            ],
+          }),
+        ],
+      }),
+    )
+
+    expect(within(screen.getByTestId('criterion-16105')).getByLabelText('0 maybe, 1 yes, 1 max')).toBeInTheDocument()
+    expect(screen.getByTestId('criterion-16106')).toHaveTextContent('Sprinklers')
+    expect(within(screen.getByTestId('criterion-16106')).queryByLabelText(/maybe.*yes.*max/)).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('criterion-16107')).queryByLabelText(/maybe.*yes.*max/)).not.toBeInTheDocument()
+  })
 })

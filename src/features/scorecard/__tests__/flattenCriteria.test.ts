@@ -42,3 +42,39 @@ describe('recordFromNode references', () => {
     ).toBe('https://a.example\nhttps://b.example')
   })
 })
+
+describe('recordFromNode rules', () => {
+  it('keeps numeric and target_pt count-tier maps', () => {
+    expect(recordFromNode({ id: 1, rules: { '3': 1 } }).rules).toEqual({ '3': 1 })
+    expect(recordFromNode({ id: 1, rules: { target_pt_2: 4, target_pt_3: 6 } }).rules).toEqual({
+      target_pt_2: 4,
+      target_pt_3: 6,
+    })
+  })
+
+  it('keeps live min_selections / max_selections maps used by P12 id 16105', () => {
+    expect(
+      recordFromNode({ id: 16105, rules: { min_selections: 3, max_selections: 4 } }).rules,
+    ).toEqual({ min_selections: 3, max_selections: 4 })
+  })
+
+  it('flattens array {count, points} tiers used by some catalog rows', () => {
+    expect(
+      recordFromNode({
+        id: 16105,
+        rules: [
+          { count: 3, points: 1 },
+        ] as unknown as Record<string, number>,
+      }).rules,
+    ).toEqual({ '3': 1 })
+    expect(
+      recordFromNode({
+        id: 1,
+        rules: [
+          { count: 4, points: 2 },
+          { count: 6, points: 3 },
+        ] as unknown as Record<string, number>,
+      }).rules,
+    ).toEqual({ '4': 2, '6': 3 })
+  })
+})

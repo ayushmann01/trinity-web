@@ -15,6 +15,7 @@ import {
   pointsLabel,
   referenceItems,
 } from '@/features/scorecard/lib/formatCriteria'
+import { isCountBasedParent } from '@/features/scorecard/lib/criteriaTree'
 import { cn } from '@/shared/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 import { Textarea } from '@/shared/ui/textarea'
@@ -87,12 +88,22 @@ function CriterionSection({
         />
       )}
       {checklist ? (
-        <ChecklistBox node={node} inactive={inactive} onToggle={props.onToggle} />
+        <ChecklistBox
+          node={node}
+          inactive={inactive}
+          onToggle={props.onToggle}
+          hideOptionPoints={isCountBasedParent(node)}
+        />
       ) : node.children.length > 0 ? (
         <TreeBranch>
           {node.children.map((child) => (
             <TreeNode key={child.id}>
-              <NestedCriterion node={child} depth={depth + 1} {...props} />
+              <NestedCriterion
+                {...props}
+                node={child}
+                depth={depth + 1}
+                hidePointChips={isCountBasedParent(node)}
+              />
             </TreeNode>
           ))}
         </TreeBranch>
@@ -104,8 +115,9 @@ function CriterionSection({
 function NestedCriterion({
   node,
   depth,
+  hidePointChips = false,
   ...props
-}: ScorecardTreeProps & { node: CriteriaNode; depth: number }) {
+}: ScorecardTreeProps & { node: CriteriaNode; depth: number; hidePointChips?: boolean }) {
   const checklist = isChecklistParent(node)
   const inactive = props.isInactive(node)
   const leafToggle = node.children.length === 0 && (node.selectable || node.mandatory)
@@ -116,7 +128,14 @@ function NestedCriterion({
       data-testid={`criterion-${node.id}`}
       className={cn(inactive && 'opacity-50')}
     >
-      <CriterionHeader node={node} depth={depth} leafToggle={leafToggle} inactive={inactive} onToggle={props.onToggle} />
+      <CriterionHeader
+        node={node}
+        depth={depth}
+        leafToggle={leafToggle}
+        inactive={inactive}
+        onToggle={props.onToggle}
+        hidePointChips={hidePointChips}
+      />
       <ActionRow
         node={node}
         note={props.notes[String(node.id)] ?? ''}
@@ -125,12 +144,22 @@ function NestedCriterion({
         onToggleNote={() => props.onToggleNote(node.id)}
       />
       {checklist ? (
-        <ChecklistBox node={node} inactive={inactive} onToggle={props.onToggle} />
+        <ChecklistBox
+          node={node}
+          inactive={inactive}
+          onToggle={props.onToggle}
+          hideOptionPoints={isCountBasedParent(node)}
+        />
       ) : node.children.length > 0 ? (
         <TreeBranch>
           {node.children.map((child) => (
             <TreeNode key={child.id}>
-              <NestedCriterion node={child} depth={depth + 1} {...props} />
+              <NestedCriterion
+                {...props}
+                node={child}
+                depth={depth + 1}
+                hidePointChips={isCountBasedParent(node)}
+              />
             </TreeNode>
           ))}
         </TreeBranch>
@@ -146,6 +175,7 @@ function CriterionHeader({
   inactive,
   onToggle,
   hideTitle = false,
+  hidePointChips = false,
 }: {
   node: CriteriaNode
   depth: number
@@ -153,6 +183,7 @@ function CriterionHeader({
   inactive: boolean
   onToggle: (id: number, clicked: 'YES' | 'MAYBE') => void
   hideTitle?: boolean
+  hidePointChips?: boolean
 }) {
   return (
     <header className="flex items-start gap-2.5 py-2">
@@ -180,7 +211,7 @@ function CriterionHeader({
           ) : null}
         </div>
       )}
-      {hideTitle ? null : (
+      {hideTitle || hidePointChips ? null : (
         <ScoreBoxes maybe={node.points_maybe} yes={node.points_attempted} max={node.max_points} />
       )}
     </header>
@@ -358,10 +389,12 @@ function ChecklistBox({
   node,
   inactive,
   onToggle,
+  hideOptionPoints = false,
 }: {
   node: CriteriaNode
   inactive: boolean
   onToggle: (id: number, clicked: 'YES' | 'MAYBE') => void
+  hideOptionPoints?: boolean
 }) {
   return (
     <div
@@ -390,18 +423,20 @@ function ChecklistBox({
                 onChange={(clicked) => onToggle(child.id, clicked)}
               />
               <p className="min-w-0 flex-1 text-[12px] text-neutral-800">{displayTitle(child)}</p>
-              <span
-                className={cn(
-                  'shrink-0 rounded-md px-2 py-0.5 text-[10px] font-medium',
-                  yes
-                    ? 'bg-blue-600 text-white'
-                    : maybe
-                      ? 'bg-orange-500 text-white'
-                      : 'bg-neutral-100 text-neutral-500',
-                )}
-              >
-                {pointsLabel(child.max_points || 1)}
-              </span>
+              {hideOptionPoints ? null : (
+                <span
+                  className={cn(
+                    'shrink-0 rounded-md px-2 py-0.5 text-[10px] font-medium',
+                    yes
+                      ? 'bg-blue-600 text-white'
+                      : maybe
+                        ? 'bg-orange-500 text-white'
+                        : 'bg-neutral-100 text-neutral-500',
+                  )}
+                >
+                  {pointsLabel(child.max_points || 1)}
+                </span>
+              )}
             </div>
           )
         })}

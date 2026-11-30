@@ -3,6 +3,7 @@ import type {
   CriteriaRecord,
   ProjectCriteriaResponse,
 } from '@/features/scorecard/types'
+import { normalizeCountRules } from '@/features/scorecard/lib/criteriaTree'
 
 type NestedCriteria = Partial<CriteriaNode> & {
   children?: NestedCriteria[] | null
@@ -28,13 +29,7 @@ function asNullableString(value: unknown): string | null {
 }
 
 function asRules(value: unknown): Record<string, number> | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const parsed: Record<string, number> = {}
-  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
-    const numberValue = asNumber(raw, Number.NaN)
-    if (Number.isInteger(numberValue)) parsed[key] = numberValue
-  }
-  return Object.keys(parsed).length > 0 ? parsed : null
+  return normalizeCountRules(value)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
