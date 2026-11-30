@@ -77,13 +77,15 @@ function CriterionSection({
           hideTitle
         />
       ) : null}
-      <ActionRow
-        node={node}
-        note={props.notes[String(node.id)] ?? ''}
-        noteOpen={props.expandedNotes.has(node.id)}
-        onNoteChange={(value) => props.onNoteChange(node.id, value)}
-        onToggleNote={() => props.onToggleNote(node.id)}
-      />
+      {depth === 0 ? null : (
+        <ActionRow
+          node={node}
+          note={props.notes[String(node.id)] ?? ''}
+          noteOpen={props.expandedNotes.has(node.id)}
+          onNoteChange={(value) => props.onNoteChange(node.id, value)}
+          onToggleNote={() => props.onToggleNote(node.id)}
+        />
+      )}
       {checklist ? (
         <ChecklistBox node={node} inactive={inactive} onToggle={props.onToggle} />
       ) : node.children.length > 0 ? (
@@ -229,6 +231,108 @@ function ActionLink({
   )
 }
 
+function ActionLinks({
+  node,
+  noteOpen,
+  onToggleNote,
+  clusterNotes = false,
+}: {
+  node: CriteriaNode
+  noteOpen: boolean
+  onToggleNote: () => void
+  clusterNotes?: boolean
+}) {
+  const calcIds = calculatorIdsOf(node)
+  const calcCopy = calculatorCopy(node)
+  const hasCalculator = hasCalculatorData(node)
+  const refs = referenceItems(node.references)
+  const hasRefs = hasCriterionReferences(node)
+
+  const notes = (
+    <ActionLink testId={`notes-toggle-${node.id}`} onClick={onToggleNote}>
+      {noteOpen ? 'Hide note' : 'Show notes'}
+    </ActionLink>
+  )
+
+  const tools = (
+    <>
+      {hasRefs ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <ActionLink testId={`references-${node.id}`}>
+              <Paperclip className="h-3 w-3" />
+              References
+            </ActionLink>
+          </PopoverTrigger>
+          <PopoverContent className="w-72 p-3 text-[12px] text-neutral-700">
+            {refs.map((href) => (
+              <a
+                key={href}
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className="block break-all text-blue-700 underline"
+              >
+                {href}
+              </a>
+            ))}
+            {node.footnotes ? <p className="mt-2 whitespace-pre-line">{node.footnotes}</p> : null}
+          </PopoverContent>
+        </Popover>
+      ) : null}
+      {hasCalculator ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <ActionLink testId={`calculator-${node.id}`}>
+              <Calculator className="h-3 w-3" />
+              Calculator
+            </ActionLink>
+          </PopoverTrigger>
+          <PopoverContent className="w-72 p-3 text-[12px] text-neutral-700">
+            {calcCopy ?? calcIds.join(', ')}
+          </PopoverContent>
+        </Popover>
+      ) : null}
+    </>
+  )
+
+  if (clusterNotes) {
+    return (
+      <div className="flex items-center gap-4">
+        {tools}
+        {notes}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-4">{tools}</div>
+      {notes}
+    </div>
+  )
+}
+
+function NoteEditor({
+  node,
+  note,
+  onNoteChange,
+}: {
+  node: CriteriaNode
+  note: string
+  onNoteChange: (value: string) => void
+}) {
+  return (
+    <Textarea
+      className="mt-2 min-h-[72px] border-neutral-200 text-[12px] shadow-none"
+      placeholder="Add a note for this criterion"
+      value={note}
+      onChange={(event) => onNoteChange(event.target.value)}
+      data-testid={`note-${node.id}`}
+    />
+  )
+}
+
 function ActionRow({
   node,
   note,
@@ -242,67 +346,10 @@ function ActionRow({
   onNoteChange: (value: string) => void
   onToggleNote: () => void
 }) {
-  const calcIds = calculatorIdsOf(node)
-  const calcCopy = calculatorCopy(node)
-  const hasCalculator = hasCalculatorData(node)
-  const refs = referenceItems(node.references)
-  const hasRefs = hasCriterionReferences(node)
-
   return (
     <div className="pb-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-4">
-          {hasRefs ? (
-            <Popover>
-              <PopoverTrigger asChild>
-                <ActionLink testId={`references-${node.id}`}>
-                  <Paperclip className="h-3 w-3" />
-                  References
-                </ActionLink>
-              </PopoverTrigger>
-              <PopoverContent className="w-72 p-3 text-[12px] text-neutral-700">
-                {refs.map((href) => (
-                  <a
-                    key={href}
-                    href={href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block break-all text-blue-700 underline"
-                  >
-                    {href}
-                  </a>
-                ))}
-                {node.footnotes ? <p className="mt-2 whitespace-pre-line">{node.footnotes}</p> : null}
-              </PopoverContent>
-            </Popover>
-          ) : null}
-          {hasCalculator ? (
-            <Popover>
-              <PopoverTrigger asChild>
-                <ActionLink testId={`calculator-${node.id}`}>
-                  <Calculator className="h-3 w-3" />
-                  Calculator
-                </ActionLink>
-              </PopoverTrigger>
-              <PopoverContent className="w-72 p-3 text-[12px] text-neutral-700">
-                {calcCopy ?? calcIds.join(', ')}
-              </PopoverContent>
-            </Popover>
-          ) : null}
-        </div>
-        <ActionLink testId={`notes-toggle-${node.id}`} onClick={onToggleNote}>
-          {noteOpen ? 'Hide note' : 'Show notes'}
-        </ActionLink>
-      </div>
-      {noteOpen ? (
-        <Textarea
-          className="mt-2 min-h-[72px] border-neutral-200 text-[12px] shadow-none"
-          placeholder="Add a note for this criterion"
-          value={note}
-          onChange={(event) => onNoteChange(event.target.value)}
-          data-testid={`note-${node.id}`}
-        />
-      ) : null}
+      <ActionLinks node={node} noteOpen={noteOpen} onToggleNote={onToggleNote} />
+      {noteOpen ? <NoteEditor node={node} note={note} onNoteChange={onNoteChange} /> : null}
     </div>
   )
 }
@@ -376,34 +423,55 @@ function TreeNode({ children }: { children: ReactNode }) {
   )
 }
 
-export function SelectedCriterionHeader({ node }: { node: CriteriaNode }) {
+export function SelectedCriterionHeader({
+  node,
+  note,
+  noteOpen,
+  onNoteChange,
+  onToggleNote,
+}: {
+  node: CriteriaNode
+  note: string
+  noteOpen: boolean
+  onNoteChange: (value: string) => void
+  onToggleNote: () => void
+}) {
   const code = chipCode(node.criteria_id) || displayCode(node.criteria_id, 0)
+  const aim = aimText(node)
   return (
-    <div
-      className="mb-1 flex items-start justify-between gap-4 pb-4"
-      data-testid="selected-criterion-header"
-    >
-      <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <CodeBadge code={code} />
-          <h2 className="text-[15px] font-semibold tracking-tight text-neutral-900">
-            {displayTitle(node)}
-          </h2>
-          {node.mandatory ? <MandatoryPill /> : null}
+    <div data-testid="selected-criterion-header">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <CodeBadge code={code} />
+            <h2 className="text-[15px] font-semibold tracking-tight text-neutral-900">
+              {displayTitle(node)}
+            </h2>
+            {node.mandatory ? <MandatoryPill /> : null}
+          </div>
+          {aim ? <p className="mt-1 text-[12px] leading-5 text-neutral-500">{aim}</p> : null}
         </div>
-        <p className="mt-1 text-[12px] leading-5 text-neutral-500">{aimText(node)}</p>
+        <div className="flex shrink-0 items-center gap-3">
+          <ActionLinks
+            node={node}
+            noteOpen={noteOpen}
+            onToggleNote={onToggleNote}
+            clusterNotes
+          />
+          <div className="flex items-center gap-1.5">
+            <span className="rounded-md bg-orange-100 px-2 py-1 text-[11px] font-medium text-orange-600">
+              {node.points_maybe} maybe
+            </span>
+            <span className="rounded-md bg-blue-100 px-2 py-1 text-[11px] font-medium text-blue-600">
+              {node.points_attempted} yes
+            </span>
+            <span className="rounded-md bg-neutral-100 px-2 py-1 text-[11px] font-medium text-neutral-500">
+              {node.max_points} target
+            </span>
+          </div>
+        </div>
       </div>
-      <div className="flex items-center gap-1.5">
-        <span className="rounded-md bg-orange-100 px-2 py-1 text-[11px] font-medium text-orange-600">
-          {node.points_maybe} maybe
-        </span>
-        <span className="rounded-md bg-blue-100 px-2 py-1 text-[11px] font-medium text-blue-600">
-          {node.points_attempted} yes
-        </span>
-        <span className="rounded-md bg-neutral-100 px-2 py-1 text-[11px] font-medium text-neutral-500">
-          {node.max_points} target
-        </span>
-      </div>
+      {noteOpen ? <NoteEditor node={node} note={note} onNoteChange={onNoteChange} /> : null}
     </div>
   )
 }

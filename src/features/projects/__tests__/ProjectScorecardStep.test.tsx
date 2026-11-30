@@ -310,6 +310,10 @@ describe('ProjectScorecardStep', () => {
     expect(screen.getByTestId('selected-criterion-header')).toHaveTextContent('2')
     expect(screen.getByTestId('criterion-6200')).toBeInTheDocument()
     expect(
+      within(screen.getByTestId('selected-criterion-header')).getByTestId('notes-toggle-6200'),
+    ).toBeInTheDocument()
+    expect(within(screen.getByTestId('scorecard-tree')).queryByTestId('notes-toggle-6200')).not.toBeInTheDocument()
+    expect(
       within(screen.getByTestId('scorecard-tree')).queryByRole('heading', {
         name: 'Fire and Life Safety in Sustainable Buildings',
       }),
