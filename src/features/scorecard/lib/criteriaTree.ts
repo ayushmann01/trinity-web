@@ -67,13 +67,81 @@ export function applicableCriteria(
   return kept
 }
 
-function integerRules(rules: CriteriaRecord['rules']): Record<string, number> | null {
-  if (!rules) return null
-  const parsed: Record<string, number> = {}
-  for (const [key, value] of Object.entries(rules)) {
-    if (Number.isInteger(value)) parsed[key] = value
+function asInt(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isInteger(value)) return value
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    if (Number.isInteger(parsed)) return parsed
   }
+  return null
+}
+
+const COUNT_PAIR_KEYS = ['count', 'min', 'min_count', 'gte', 'selections', 'selected', 'n']
+const POINT_PAIR_KEYS = ['points', 'point', 'pts', 'award', 'score']
+
+function countPointsPair(obj: Record<string, unknown>): { count: number; points: number } | null {
+  let count: number | null = null
+  let points: number | null = null
+  for (const key of COUNT_PAIR_KEYS) {
+    const value = asInt(obj[key])
+    if (value !== null) {
+      count = value
+      break
+    }
+  }
+  for (const key of POINT_PAIR_KEYS) {
+    const value = asInt(obj[key])
+    if (value !== null) {
+      points = value
+      break
+    }
+  }
+  if (count === null || points === null) return null
+  return { count, points }
+}
+
+/**
+ * Flattens catalog `rules` JSON into integer keys the scorer understands.
+ * Live rows use `{ "3": 1 }` or `{ target_pt_1: 3 }` (count → points). Nested
+ * `{ count, points }` objects and arrays of those pairs are normalized to the
+ * same `{ "3": 1 }` shape.
+ */
+export function normalizeCountRules(value: unknown): Record<string, number> | null {
+  let source: unknown = value
+  if (typeof source === 'string' && source.trim()) {
+    try {
+      source = JSON.parse(source) as unknown
+    } catch {
+      return null
+    }
+  }
+  if (source == null) return null
+
+  const parsed: Record<string, number> = {}
+  const visit = (node: unknown, depth: number) => {
+    if (node == null || depth > 4) return
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item, depth + 1)
+      return
+    }
+    if (typeof node !== 'object') return
+    const obj = node as Record<string, unknown>
+    const pair = countPointsPair(obj)
+    if (pair) parsed[String(pair.count)] = pair.points
+    for (const [key, raw] of Object.entries(obj)) {
+      const integer = asInt(raw)
+      if (integer !== null) {
+        if (COUNT_PAIR_KEYS.includes(key) || POINT_PAIR_KEYS.includes(key)) continue
+        parsed[key] = integer
+      } else visit(raw, depth + 1)
+    }
+  }
+  visit(source, 0)
   return Object.keys(parsed).length > 0 ? parsed : null
+}
+
+function integerRules(rules: CriteriaRecord['rules']): Record<string, number> | null {
+  return normalizeCountRules(rules)
 }
 
 function selectionLimit(
@@ -86,21 +154,25 @@ function selectionLimit(
 
 type CountThreshold = { count: number; points: number }
 
-export function countThresholds(rules: CriteriaRecord['rules']): CountThreshold[] {
-  if (!rules) return []
-  const thresholds: CountThreshold[] = []
-  for (const [key, value] of Object.entries(rules)) {
+export function countThresholds(rules: CriteriaRecord['rules'] | unknown): CountThreshold[] {
+  const normalized = normalizeCountRules(rules)
+  if (!normalized) return []
+  const byCount = new Map<number, number>()
+  for (const [key, value] of Object.entries(normalized)) {
     if (!Number.isInteger(value)) continue
-    const targetPoints = /^target_pt_(\d+)$/.exec(key)
+    const targetPoints = /^(?:target_pt_|pt_|points_)(\d+)$/.exec(key)
     if (targetPoints) {
-      thresholds.push({ count: value, points: Number(targetPoints[1]) })
+      const count = value
+      const points = Number(targetPoints[1])
+      byCount.set(count, Math.max(byCount.get(count) ?? 0, points))
       continue
     }
     if (/^\d+$/.test(key) && key !== 'max_selections' && key !== 'min_selections') {
-      thresholds.push({ count: Number(key), points: value })
+      const count = Number(key)
+      byCount.set(count, Math.max(byCount.get(count) ?? 0, value))
     }
   }
-  return thresholds
+  return [...byCount.entries()].map(([count, points]) => ({ count, points }))
 }
 
 function pointsForSelectionCount(row: CriteriaRecord, selectedCount: number): number {
@@ -109,6 +181,17 @@ function pointsForSelectionCount(row: CriteriaRecord, selectedCount: number): nu
     if (selectedCount >= threshold.count) awarded = Math.max(awarded, threshold.points)
   }
   return row.max_points > 0 ? Math.min(row.max_points, awarded) : awarded
+}
+
+export function isCountBasedParent(
+  row: Pick<CriteriaRecord, 'criteria_state' | 'rules'> & { children?: unknown[] },
+  childCount = row.children?.length ?? 0,
+): boolean {
+  if (childCount <= 0) return false
+  const state = normalizeCriteriaState(row.criteria_state)
+  if (state === 'BRANCH') return false
+  if (state === 'SUB_ROOT') return true
+  return countThresholds(row.rules).length > 0
 }
 
 export function criteriaLabel(row: Pick<CriteriaRecord, 'id' | 'criteria_id' | 'title' | 'description'>): string {
@@ -207,7 +290,11 @@ export function selectionError(
     if (maxSelections !== undefined && selected.length > maxSelections) {
       return `Select at most ${maxSelections} options under ${criteriaLabel(parent)}`
     }
-    if (parent.max_points > 0 && normalizeCriteriaState(parent.criteria_state) !== 'BRANCH') {
+    if (
+      parent.max_points > 0 &&
+      normalizeCriteriaState(parent.criteria_state) !== 'BRANCH' &&
+      !isCountBasedParent(parent, kids.length)
+    ) {
       const selectedPoints = selected.reduce((sum, kid) => sum + kid.max_points, 0)
       if (selectedPoints > parent.max_points) {
         return `Selections under ${criteriaLabel(parent)} exceed its maximum of ${parent.max_points} points`
@@ -238,6 +325,43 @@ function applyPointCap(
     return { yesPts: cappedYes, maybePts: Math.min(remaining, maybePts) }
   }
   return { yesPts, maybePts }
+}
+
+function countAttemptedLeaves(
+  row: CriteriaRecord,
+  children: Map<number, CriteriaRecord[]>,
+  attempted: Set<number>,
+): number {
+  const kids = children.get(row.id) ?? []
+  if (kids.length === 0) return attempted.has(row.id) ? 1 : 0
+  let count = 0
+  for (const kid of kids) count += countAttemptedLeaves(kid, children, attempted)
+  return count
+}
+
+function countSelectedOptions(
+  row: CriteriaRecord,
+  children: Map<number, CriteriaRecord[]>,
+  attempted: Set<number>,
+): number {
+  const kids = children.get(row.id) ?? []
+  if (kids.length === 0) return 0
+  const allLeaves = kids.every((kid) => (children.get(kid.id)?.length ?? 0) === 0)
+  if (allLeaves) return kids.filter((kid) => attempted.has(kid.id)).length
+  let count = 0
+  for (const kid of kids) count += countAttemptedLeaves(kid, children, attempted)
+  return count
+}
+
+function zeroCachedPoints(
+  row: CriteriaRecord,
+  children: Map<number, CriteriaRecord[]>,
+  cache: Map<number, { yesPts: number; maybePts: number }>,
+): void {
+  cache.set(row.id, { yesPts: 0, maybePts: 0 })
+  for (const kid of children.get(row.id) ?? []) {
+    zeroCachedPoints(kid, children, cache)
+  }
 }
 
 function scoreNode(
@@ -283,17 +407,18 @@ function scoreNode(
         scoreNode(kid, children, yes, maybe, cache)
       }
     }
-  } else if (state === 'SUB_ROOT') {
-    let yesCount = 0
-    let maybeCount = 0
+  } else if (isCountBasedParent(row, kids.length)) {
     for (const kid of kids) {
       scoreNode(kid, children, yes, maybe, cache)
-      if (subtreeHasAttempt(kid, children, yes)) yesCount += 1
-      else if (subtreeHasAttempt(kid, children, maybe)) maybeCount += 1
     }
+    const yesCount = countSelectedOptions(row, children, yes)
+    const maybeOnly = new Set<number>()
+    for (const id of maybe) if (!yes.has(id)) maybeOnly.add(id)
+    const maybeCount = countSelectedOptions(row, children, maybeOnly)
     const yesPts = pointsForSelectionCount(row, yesCount)
     const combined = pointsForSelectionCount(row, yesCount + maybeCount)
     result = applyPointCap(row, yesPts, Math.max(0, combined - yesPts))
+    for (const kid of kids) zeroCachedPoints(kid, children, cache)
   } else {
     let sumYes = 0
     let sumMaybe = 0
