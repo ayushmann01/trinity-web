@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import {
   ScorecardTree,
   SelectedCriterionHeader,
@@ -35,17 +36,35 @@ function node(overrides: Partial<CriteriaNode> & { id: number; title: string }):
   }
 }
 
-function renderPanel(root: CriteriaNode) {
+function renderPanel(
+  root: CriteriaNode,
+  options: {
+    notes?: Record<string, string>
+    expandedNotes?: Set<number>
+    onNoteChange?: (id: number, note: string) => void
+    onToggleNote?: (id: number) => void
+  } = {},
+) {
+  const notes = options.notes ?? {}
+  const expandedNotes = options.expandedNotes ?? new Set<number>()
+  const onNoteChange = options.onNoteChange ?? vi.fn()
+  const onToggleNote = options.onToggleNote ?? vi.fn()
   return render(
     <>
-      <SelectedCriterionHeader node={root} />
+      <SelectedCriterionHeader
+        node={root}
+        note={notes[String(root.id)] ?? ''}
+        noteOpen={expandedNotes.has(root.id)}
+        onNoteChange={(value) => onNoteChange(root.id, value)}
+        onToggleNote={() => onToggleNote(root.id)}
+      />
       <ScorecardTree
         criteria={[root]}
-        notes={{}}
-        expandedNotes={new Set()}
+        notes={notes}
+        expandedNotes={expandedNotes}
         onToggle={vi.fn()}
-        onNoteChange={vi.fn()}
-        onToggleNote={vi.fn()}
+        onNoteChange={onNoteChange}
+        onToggleNote={onToggleNote}
         isInactive={() => false}
         selectedId={root.id}
       />
@@ -144,5 +163,122 @@ describe('ScorecardTree detail actions', () => {
     ).not.toBeInTheDocument()
     expect(screen.getByTestId('criterion-11')).toHaveTextContent('Aim')
     expect(screen.getByTestId('criterion-11')).toHaveTextContent('Mandatory')
+  })
+
+  it('keeps root Show notes on the panel title row, not as a spacer above the first child', () => {
+    renderPanel(
+      node({
+        id: 1,
+        title: 'Irrigation Best Practices',
+        criteria_id: 'P12',
+        description: null,
+        points_maybe: 0,
+        points_attempted: 0,
+        max_points: 3,
+        children: [
+          node({
+            id: 11,
+            parent_id: 1,
+            criteria_id: 'P12 Aim',
+            title: 'P12 Aim',
+            description: 'Use irrigation best practices to reduce the landscape water demand.',
+            points_maybe: 0,
+            points_attempted: 0,
+            max_points: 3,
+          }),
+        ],
+      }),
+    )
+
+    const header = screen.getByTestId('selected-criterion-header')
+    expect(header).not.toHaveClass('pb-4')
+    expect(header).not.toHaveClass('mb-1')
+    expect(within(header).queryByText(/Aim:/)).not.toBeInTheDocument()
+    expect(within(header).getByTestId('notes-toggle-1')).toHaveTextContent('Show notes')
+    expect(within(header).getByText('0 maybe')).toBeInTheDocument()
+    expect(within(header).getByText('0 yes')).toBeInTheDocument()
+    expect(within(header).getByText('3 target')).toBeInTheDocument()
+
+    const tree = screen.getByTestId('scorecard-tree')
+    expect(within(tree).queryByTestId('notes-toggle-1')).not.toBeInTheDocument()
+    expect(within(tree).getAllByRole('heading')[0]).toHaveTextContent('P12 Aim')
+    expect(screen.getByTestId('criterion-11')).toHaveTextContent(
+      'Use irrigation best practices to reduce the landscape water demand.',
+    )
+    expect(within(screen.getByTestId('criterion-11')).getByTestId('notes-toggle-11')).toBeInTheDocument()
+  })
+
+  it('still shows root References and Calculator on the panel title when those exist', () => {
+    renderPanel(
+      node({
+        id: 1,
+        title: 'Government Approved Plans',
+        criteria_id: 'P1',
+        calculator_id: ['C-P01-01'],
+        references: 'https://www.grihaindia.org',
+        children: [node({ id: 11, parent_id: 1, criteria_id: 'P1', title: 'Aim', mandatory: true })],
+      }),
+    )
+
+    const header = screen.getByTestId('selected-criterion-header')
+    expect(within(header).getByTestId('references-1')).toBeInTheDocument()
+    expect(within(header).getByTestId('calculator-1')).toBeInTheDocument()
+    expect(within(header).getByTestId('notes-toggle-1')).toBeInTheDocument()
+    expect(within(screen.getByTestId('scorecard-tree')).queryByTestId('references-1')).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('scorecard-tree')).queryByTestId('calculator-1')).not.toBeInTheDocument()
+  })
+
+  it('renders aim copy under the panel title only when the root has a description', () => {
+    renderPanel(
+      node({
+        id: 1,
+        title: 'Irrigation Best Practices',
+        criteria_id: 'P12',
+        description: 'Cut landscape water demand.',
+        children: [node({ id: 11, parent_id: 1, criteria_id: 'P12', title: 'Aim' })],
+      }),
+    )
+
+    expect(within(screen.getByTestId('selected-criterion-header')).getByText(/Aim: Cut landscape water demand/)).toBeInTheDocument()
+  })
+
+  it('opens the selected root note from the panel title', async () => {
+    const user = userEvent.setup()
+    const onToggleNote = vi.fn()
+    const root = node({
+      id: 1,
+      title: 'Irrigation Best Practices',
+      criteria_id: 'P12',
+      children: [node({ id: 11, parent_id: 1, criteria_id: 'P12', title: 'Aim' })],
+    })
+    const { rerender } = renderPanel(root, { onToggleNote })
+
+    await user.click(screen.getByTestId('notes-toggle-1'))
+    expect(onToggleNote).toHaveBeenCalledWith(1)
+
+    rerender(
+      <>
+        <SelectedCriterionHeader
+          node={root}
+          note="Need a drip layout"
+          noteOpen
+          onNoteChange={vi.fn()}
+          onToggleNote={() => onToggleNote(root.id)}
+        />
+        <ScorecardTree
+          criteria={[root]}
+          notes={{ '1': 'Need a drip layout' }}
+          expandedNotes={new Set([1])}
+          onToggle={vi.fn()}
+          onNoteChange={vi.fn()}
+          onToggleNote={onToggleNote}
+          isInactive={() => false}
+          selectedId={root.id}
+        />
+      </>,
+    )
+
+    expect(screen.getByTestId('note-1')).toHaveValue('Need a drip layout')
+    expect(within(screen.getByTestId('selected-criterion-header')).getByTestId('note-1')).toBeInTheDocument()
   })
 })

@@ -171,6 +171,15 @@ export function ProjectScorecardStep({
     persistScorecard({ notes: { ...notes, [String(id)]: note } })
   }
 
+  const handleToggleNote = (id: number) => {
+    setExpandedNotes((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
   const currentDraft = (): ProjectScorecardDraft =>
     cloneScorecard({
       attemptedIds,
@@ -223,7 +232,15 @@ export function ProjectScorecardStep({
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="shrink-0 px-6 pt-5">
-            {!treeStatus && selected ? <SelectedCriterionHeader node={selected} /> : null}
+            {!treeStatus && selected ? (
+              <SelectedCriterionHeader
+                node={selected}
+                note={notes[String(selected.id)] ?? ''}
+                noteOpen={expandedNotes.has(selected.id)}
+                onNoteChange={(value) => handleNoteChange(selected.id, value)}
+                onToggleNote={() => handleToggleNote(selected.id)}
+              />
+            ) : null}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-5">
             {treeStatus ? (
@@ -237,14 +254,7 @@ export function ProjectScorecardStep({
                 expandedNotes={expandedNotes}
                 onToggle={handleToggle}
                 onNoteChange={handleNoteChange}
-                onToggleNote={(id) => {
-                  setExpandedNotes((current) => {
-                    const next = new Set(current)
-                    if (next.has(id)) next.delete(id)
-                    else next.add(id)
-                    return next
-                  })
-                }}
+                onToggleNote={handleToggleNote}
                 isInactive={isInactive}
                 selectedId={selected?.id ?? null}
               />
