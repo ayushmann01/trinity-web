@@ -3,7 +3,10 @@ import { materializeCatalog } from '@/features/scorecard/lib/catalogFactory'
 import {
   applicableCriteria,
   buildScorecard,
+  childMap,
   countThresholds,
+  isSelectable,
+  mandatoryDefaultAttempted,
   normalizeCountRules,
   selectionError,
 } from '@/features/scorecard/lib/criteriaTree'
@@ -573,3 +576,211 @@ describe('criteriaTree scoring', () => {
     expect(result.criteria[2]?.children.map((node) => node.criteria_id)).toEqual(['P10.1', 'P10.2'])
   })
 })
+
+function byId(nodes: ReturnType<typeof score>['criteria'], id: number) {
+  const queue = [...nodes]
+  while (queue.length) {
+    const node = queue.shift()
+    if (!node) return undefined
+    if (node.id === id) return node
+    queue.push(...node.children)
+  }
+  return undefined
+}
+
+describe('BRANCH option limits, mandatory siblings, and ALTERNATIVE cases', () => {
+  const p9 = materializeCatalog([
+    {
+      id: 9000,
+      criteria_id: 'P9',
+      title: 'Rainwater Harvesting',
+      max_points: 4,
+      criteria_state: 'ROOT',
+      children: [
+        {
+          id: 9100,
+          criteria_id: 'P-9.1',
+          title: 'Case 1',
+          max_points: 4,
+          criteria_state: 'BRANCH',
+          criteria_status: 'ALTERNATIVE',
+          children: [
+            {
+              id: 9101,
+              criteria_id: 'P-9.1.1',
+              title: 'Minimum storage',
+              max_points: 0,
+              criteria_state: 'NODE',
+              criteria_status: 'MANDATORY',
+            },
+            {
+              id: 9102,
+              title: '60%',
+              max_points: 2,
+              criteria_state: 'NODE',
+              criteria_status: 'BINARY',
+            },
+            {
+              id: 9103,
+              title: '90%',
+              max_points: 4,
+              criteria_state: 'NODE',
+              criteria_status: 'BINARY',
+            },
+          ],
+        },
+        {
+          id: 9200,
+          criteria_id: 'P-9.2',
+          title: 'Case 2',
+          max_points: 4,
+          criteria_state: 'BRANCH',
+          criteria_status: 'ALTERNATIVE',
+          children: [
+            {
+              id: 9201,
+              title: 'Case 2 mandatory',
+              max_points: 0,
+              criteria_state: 'NODE',
+              criteria_status: 'MANDATORY',
+            },
+            {
+              id: 9202,
+              title: 'Case 2 option',
+              max_points: 4,
+              criteria_state: 'NODE',
+              criteria_status: 'BINARY',
+            },
+          ],
+        },
+        {
+          id: 9300,
+          title: 'Childless branch',
+          max_points: 1,
+          criteria_state: 'BRANCH',
+        },
+      ],
+    },
+  ])
+
+  it('treats ALTERNATIVE+BRANCH as selectable and childless BRANCH as not', () => {
+    const children = childMap(p9)
+    expect(isSelectable(p9.find((row) => row.id === 9100)!, children)).toBe(true)
+    expect(isSelectable(p9.find((row) => row.id === 9300)!, children)).toBe(false)
+    expect(selectionError(p9, [9100])).toBeNull()
+    expect(selectionError(p9, [9300])).toMatch(/cannot be selected/)
+  })
+
+  it('selecting Case 1 persists the parent id and auto-YES mandatory storage', () => {
+    const picked = toggleAttemptState(p9, [], [], 9100, 'YES')
+    expect(picked.attemptedIds).toEqual([9100])
+    expect(mandatoryDefaultAttempted(p9, picked.attemptedIds)).toEqual(new Set([9101]))
+    const card = score(p9, picked.attemptedIds)
+    expect(byId(card.criteria, 9101)?.attempt_state).toBe('YES')
+    expect(byId(card.criteria, 9100)?.attempt_state).toBe('YES')
+    expect(byId(card.criteria, 9201)?.attempt_state).toBe('NO')
+  })
+
+  it('keeps mandatory YES while stretching 60% yes and 90% maybe', () => {
+    const yes60 = toggleAttemptState(p9, [], [], 9102, 'YES')
+    expect(yes60.attemptedIds.sort()).toEqual([9100, 9102].sort())
+    const stretch = toggleAttemptState(p9, yes60.attemptedIds, yes60.maybeIds, 9103, 'MAYBE')
+    expect(stretch.attemptedIds.sort()).toEqual([9100, 9102].sort())
+    expect(stretch.maybeIds).toEqual([9103])
+    expect(selectionError(p9, stretch.attemptedIds, stretch.maybeIds)).toBeNull()
+    const card = score(p9, stretch.attemptedIds, stretch.maybeIds)
+    expect(byId(card.criteria, 9101)?.attempt_state).toBe('YES')
+    expect(byId(card.criteria, 9100)?.points_attempted).toBe(2)
+    expect(byId(card.criteria, 9100)?.points_maybe).toBe(2)
+  })
+
+  it('replaces the previous yes option and the previous maybe option separately', () => {
+    const yes90 = toggleAttemptState(p9, [9100, 9102], [9103], 9103, 'YES')
+    expect(yes90.attemptedIds.sort()).toEqual([9100, 9103].sort())
+    expect(yes90.maybeIds).toEqual([])
+
+    const maybe90 = toggleAttemptState(p9, [9100, 9102], [9103], 9102, 'MAYBE')
+    expect(maybe90.attemptedIds.sort()).toEqual([9100].sort())
+    expect(maybe90.maybeIds).toEqual([9102])
+  })
+
+  it('clears Case 2 when Case 1 or a Case 1 option is selected', () => {
+    const switched = toggleAttemptState(p9, [9200, 9202], [], 9102, 'YES')
+    expect(switched.attemptedIds).toContain(9100)
+    expect(switched.attemptedIds).toContain(9102)
+    expect(switched.attemptedIds).not.toContain(9200)
+    expect(switched.attemptedIds).not.toContain(9202)
+    expect(selectionError(p9, [9100, 9200])).toMatch(/Select only one option/)
+  })
+
+  it('rejects two YES or two MAYBE options under the same BRANCH', () => {
+    expect(selectionError(p9, [9102, 9103])).toMatch(/Select only one option/)
+    expect(selectionError(p9, [], [9102, 9103])).toMatch(/Select only one option/)
+  })
+})
+
+describe('Visual Comfort ROOT alternatives stay one-only', () => {
+  const visual = materializeCatalog([
+    {
+      id: 1001,
+      title: 'Alt 1 or 2',
+      max_points: 4,
+      criteria_state: 'BRANCH',
+      children: [
+        {
+          id: 1002,
+          title: 'Alternative - 1',
+          max_points: 4,
+          criteria_state: 'ROOT',
+          children: [
+            {
+              id: 1003,
+              title: 'Must A',
+              max_points: 0,
+              criteria_state: 'NODE',
+              criteria_status: 'MANDATORY',
+            },
+            {
+              id: 1007,
+              title: '35%',
+              max_points: 4,
+              criteria_state: 'NODE',
+              criteria_status: 'BINARY',
+            },
+          ],
+        },
+        {
+          id: 1026,
+          title: 'Alternative - 2',
+          max_points: 4,
+          criteria_state: 'ROOT',
+          children: [
+            {
+              id: 1027,
+              title: 'Must B',
+              max_points: 0,
+              criteria_state: 'NODE',
+              criteria_status: 'MANDATORY',
+            },
+            {
+              id: 1043,
+              title: '50%',
+              max_points: 2,
+              criteria_state: 'NODE',
+              criteria_status: 'BINARY',
+            },
+          ],
+        },
+      ],
+    },
+  ])
+
+  it('rejects YES on one ROOT alternative and MAYBE on the other', () => {
+    expect(selectionError(visual, [1007, 1043])).toMatch(/Select only one option/)
+    expect(selectionError(visual, [1007], [1043])).toMatch(/Select only one option/)
+    const picked = toggleAttemptState(visual, [1007], [], 1043, 'MAYBE')
+    expect(picked.attemptedIds).toEqual([])
+    expect(picked.maybeIds).toEqual([1043])
+  })
+})
+

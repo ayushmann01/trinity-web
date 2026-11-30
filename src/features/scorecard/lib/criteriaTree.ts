@@ -243,12 +243,32 @@ export function childMap(rows: CriteriaRecord[]): Map<number, CriteriaRecord[]> 
   return children
 }
 
-export function isSelectable(row: CriteriaRecord, children: Map<number, CriteriaRecord[]>): boolean {
+export function isAlternativeBranch(
+  row: Pick<CriteriaRecord, 'criteria_state' | 'criteria_status'>,
+): boolean {
   return (
-    row.id !== row.parent_id &&
-    row.criteria_status !== 'MANDATORY' &&
-    (children.get(row.id)?.length ?? 0) === 0
+    normalizeCriteriaState(row.criteria_state) === 'BRANCH' && row.criteria_status === 'ALTERNATIVE'
   )
+}
+
+export function isSelectableOption(
+  row: Pick<CriteriaRecord, 'criteria_state' | 'criteria_status'>,
+): boolean {
+  if (row.criteria_status === 'MANDATORY') return false
+  const state = normalizeCriteriaState(row.criteria_state)
+  return state === 'NODE' || state === 'SUB_NODE'
+}
+
+function isExclusiveCaseChild(row: CriteriaRecord): boolean {
+  return row.criteria_status !== 'MANDATORY' && !isSelectableOption(row)
+}
+
+export function isSelectable(row: CriteriaRecord, children: Map<number, CriteriaRecord[]>): boolean {
+  if (row.id === row.parent_id) return false
+  if (row.criteria_status === 'MANDATORY') return false
+  if (isAlternativeBranch(row)) return true
+  if (normalizeCriteriaState(row.criteria_state) === 'BRANCH') return false
+  return (children.get(row.id)?.length ?? 0) === 0
 }
 
 export function isMandatoryLeaf(row: CriteriaRecord, children: Map<number, CriteriaRecord[]>): boolean {
@@ -280,12 +300,39 @@ function subtreeHasAttempt(
   return false
 }
 
-function activeBranchChildren(
+function branchIsChosen(
   parent: CriteriaRecord,
   children: Map<number, CriteriaRecord[]>,
-  attempted: Set<number>,
-): CriteriaRecord[] {
-  return (children.get(parent.id) ?? []).filter((kid) => subtreeHasAttempt(kid, children, attempted))
+  yes: Set<number>,
+  maybe: Set<number>,
+): boolean {
+  if (isAlternativeBranch(parent) && (yes.has(parent.id) || maybe.has(parent.id))) return true
+  const userAttempts = new Set<number>([...yes, ...maybe])
+  for (const kid of children.get(parent.id) ?? []) {
+    if (kid.criteria_status === 'MANDATORY') continue
+    if (subtreeHasAttempt(kid, children, userAttempts)) return true
+  }
+  return false
+}
+
+function branchAllowsChild(
+  parent: CriteriaRecord,
+  current: CriteriaRecord,
+  children: Map<number, CriteriaRecord[]>,
+  yes: Set<number>,
+  maybe: Set<number>,
+): boolean {
+  if (current.criteria_status === 'MANDATORY') {
+    return branchIsChosen(parent, children, yes, maybe)
+  }
+  if (isSelectableOption(current)) return true
+  if (!isExclusiveCaseChild(current)) return true
+  const userAttempts = new Set<number>([...yes, ...maybe])
+  const active = (children.get(parent.id) ?? []).filter(
+    (kid) => isExclusiveCaseChild(kid) && subtreeHasAttempt(kid, children, userAttempts),
+  )
+  if (active.length === 0) return false
+  return active.length === 1 && active[0]?.id === current.id
 }
 
 export function selectionError(
@@ -309,6 +356,14 @@ export function selectionError(
   for (const [parentId, kids] of children) {
     const parent = applicable.get(parentId)
     if (!parent) continue
+    const alts = kids.filter((kid) => isAlternativeBranch(kid))
+    if (alts.length > 1) {
+      const activeAlts = alts.filter((kid) => subtreeHasAttempt(kid, children, userAttempts))
+      if (activeAlts.length > 1) {
+        return `Select only one option under ${criteriaLabel(parent)}`
+      }
+    }
+
     const selected = kids.filter((kid) => attempted.has(kid.id))
     const maxSelections = selectionLimit(parent.rules, 'max_selections')
     if (maxSelections !== undefined && selected.length > maxSelections) {
@@ -328,9 +383,16 @@ export function selectionError(
 
   for (const parent of rows) {
     if (normalizeCriteriaState(parent.criteria_state) !== 'BRANCH') continue
-    const yesChildren = activeBranchChildren(parent, children, attempted)
-    const maybeChildren = activeBranchChildren(parent, children, maybe)
-    if (yesChildren.length > 1 || maybeChildren.length > 1) {
+    const kids = children.get(parent.id) ?? []
+    const options = kids.filter((kid) => isSelectableOption(kid))
+    const yesOptions = options.filter((kid) => subtreeHasAttempt(kid, children, attempted))
+    const maybeOptions = options.filter((kid) => subtreeHasAttempt(kid, children, maybe))
+    if (yesOptions.length > 1 || maybeOptions.length > 1) {
+      return `Select only one option under ${criteriaLabel(parent)}`
+    }
+    const cases = kids.filter((kid) => isExclusiveCaseChild(kid))
+    const activeCases = cases.filter((kid) => subtreeHasAttempt(kid, children, userAttempts))
+    if (activeCases.length > 1) {
       return `Select only one option under ${criteriaLabel(parent)}`
     }
   }
@@ -408,28 +470,52 @@ function scoreNode(
       maybePts: !yes.has(row.id) && maybe.has(row.id) ? row.max_points : 0,
     }
   } else if (state === 'BRANCH') {
-    const yesKid = kids.find((kid) => subtreeHasAttempt(kid, children, yes)) ?? null
-    const maybeKid =
-      kids.find((kid) => subtreeHasAttempt(kid, children, maybe) && kid.id !== yesKid?.id) ?? null
-
+    const mandatoryKids = kids.filter((kid) => kid.criteria_status === 'MANDATORY')
+    const optionKids = kids.filter((kid) => isSelectableOption(kid))
+    const caseKids = kids.filter((kid) => isExclusiveCaseChild(kid))
+    const userAttempts = new Set<number>([...yes, ...maybe])
+    const scoredIds = new Set<number>()
     let yesPts = 0
     let maybePts = 0
-    if (yesKid) {
-      yesPts = scoreNode(yesKid, children, yes, maybe, cache).yesPts
+
+    for (const kid of mandatoryKids) {
+      const scored = scoreNode(kid, children, yes, maybe, cache)
+      yesPts += scored.yesPts
+      maybePts += scored.maybePts
+      scoredIds.add(kid.id)
     }
-    if (maybeKid) {
-      const maybeScore = scoreNode(maybeKid, children, yes, maybe, cache)
-      const maybeOptionPts = maybeScore.yesPts + maybeScore.maybePts
-      maybePts = Math.max(0, maybeOptionPts - yesPts)
-    } else if (yesKid) {
-      maybePts = (cache.get(yesKid.id) ?? scoreNode(yesKid, children, yes, maybe, cache)).maybePts
+
+    const activeCases = caseKids.filter((kid) => subtreeHasAttempt(kid, children, userAttempts))
+    const chosenCase =
+      activeCases.find((kid) => subtreeHasAttempt(kid, children, yes)) ?? activeCases[0] ?? null
+    if (chosenCase) {
+      const scored = scoreNode(chosenCase, children, yes, maybe, cache)
+      yesPts += scored.yesPts
+      maybePts += scored.maybePts
+      scoredIds.add(chosenCase.id)
+    }
+
+    const yesOption = optionKids.find((kid) => subtreeHasAttempt(kid, children, yes)) ?? null
+    const maybeOption =
+      optionKids.find((kid) => subtreeHasAttempt(kid, children, maybe) && kid.id !== yesOption?.id) ??
+      null
+    let optionYes = 0
+    if (yesOption) {
+      const scored = scoreNode(yesOption, children, yes, maybe, cache)
+      optionYes = scored.yesPts
+      yesPts += scored.yesPts
+      if (!maybeOption) maybePts += scored.maybePts
+      scoredIds.add(yesOption.id)
+    }
+    if (maybeOption) {
+      const scored = scoreNode(maybeOption, children, yes, maybe, cache)
+      maybePts += Math.max(0, scored.yesPts + scored.maybePts - optionYes)
+      scoredIds.add(maybeOption.id)
     }
 
     result = applyPointCap(row, yesPts, maybePts)
     for (const kid of kids) {
-      if (kid.id !== yesKid?.id && kid.id !== maybeKid?.id) {
-        scoreNode(kid, children, yes, maybe, cache)
-      }
+      if (!scoredIds.has(kid.id)) scoreNode(kid, children, yes, maybe, cache)
     }
   } else if (isCountBasedParent(row, kids.length)) {
     for (const kid of kids) {
@@ -516,6 +602,10 @@ function nodeAttemptState(
       childStates.push(st)
     }
   }
+  if (isAlternativeBranch(row)) {
+    if (yes.has(row.id)) return 'YES'
+    if (maybe.has(row.id)) return 'MAYBE'
+  }
   return deriveAttemptStateFromChildren(childStates)
 }
 
@@ -567,23 +657,20 @@ export function isPathAllowed(
   row: CriteriaRecord,
   rows: CriteriaRecord[],
   attemptedIds: Iterable<number>,
+  maybeIds: Iterable<number> = [],
 ): boolean {
   const children = childMap(rows)
   const byId = new Map(rows.map((item) => [item.id, item]))
-  const attempted = new Set(attemptedIds)
-
-  function chosenBranchChild(branch: CriteriaRecord): CriteriaRecord | null {
-    const active = activeBranchChildren(branch, children, attempted)
-    return active.length === 1 ? (active[0] ?? null) : null
-  }
+  const yes = new Set(attemptedIds)
+  const maybe = new Set<number>()
+  for (const id of maybeIds) if (!yes.has(id)) maybe.add(id)
 
   let current = row
   while (current.parent_id !== current.id) {
     const parent = byId.get(current.parent_id)
     if (!parent) return true
     if (normalizeCriteriaState(parent.criteria_state) === 'BRANCH') {
-      const chosen = chosenBranchChild(parent)
-      if (chosen && chosen.id !== current.id) return false
+      if (!branchAllowsChild(parent, current, children, yes, maybe)) return false
     }
     current = parent
   }
@@ -609,7 +696,7 @@ export function buildScorecard(input: {
   for (const id of input.maybeIds) {
     if (applicableIds.has(id) && !yes.has(id)) maybe.add(id)
   }
-  const defaults = mandatoryDefaultAttempted(applicable, yes)
+  const defaults = mandatoryDefaultAttempted(applicable, yes, maybe)
   for (const id of defaults) {
     yes.add(id)
     maybe.delete(id)
@@ -642,15 +729,13 @@ export function buildScorecard(input: {
 export function mandatoryDefaultAttempted(
   rows: CriteriaRecord[],
   attemptedIds: Iterable<number> = [],
+  maybeIds: Iterable<number> = [],
 ): Set<number> {
   const children = childMap(rows)
   const byId = new Map(rows.map((row) => [row.id, row]))
-  const attempted = new Set(attemptedIds)
-
-  function chosenBranchChild(branch: CriteriaRecord): CriteriaRecord | null {
-    const active = activeBranchChildren(branch, children, attempted)
-    return active.length === 1 ? (active[0] ?? null) : null
-  }
+  const yes = new Set(attemptedIds)
+  const maybe = new Set<number>()
+  for (const id of maybeIds) if (!yes.has(id)) maybe.add(id)
 
   function pathAllowed(row: CriteriaRecord): boolean {
     let current = row
@@ -658,8 +743,7 @@ export function mandatoryDefaultAttempted(
       const parent = byId.get(current.parent_id)
       if (!parent) return true
       if (normalizeCriteriaState(parent.criteria_state) === 'BRANCH') {
-        const chosen = chosenBranchChild(parent)
-        if (!chosen || chosen.id !== current.id) return false
+        if (!branchAllowsChild(parent, current, children, yes, maybe)) return false
       }
       current = parent
     }
@@ -688,7 +772,7 @@ export function effectiveAttemptSets(
   for (const id of maybeIds) {
     if (ids.has(id) && !yes.has(id)) maybe.add(id)
   }
-  for (const id of mandatoryDefaultAttempted(rows, yes)) {
+  for (const id of mandatoryDefaultAttempted(rows, yes, maybe)) {
     yes.add(id)
     maybe.delete(id)
   }

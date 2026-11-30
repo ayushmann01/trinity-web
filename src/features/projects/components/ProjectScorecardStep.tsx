@@ -141,8 +141,9 @@ export function ProjectScorecardStep({
   const isInactive = (node: CriteriaNode) => {
     const record = rows.find((row) => row.id === node.id)
     if (!record) return false
-    const userAttempts = new Set([...attempts.yes, ...attempts.maybe])
-    if (isMandatoryLeaf(record, children)) return !isPathAllowed(record, rows, userAttempts)
+    if (isMandatoryLeaf(record, children)) {
+      return !isPathAllowed(record, rows, attempts.yes, attempts.maybe)
+    }
     return false
   }
 
