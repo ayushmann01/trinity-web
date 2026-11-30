@@ -1,4 +1,10 @@
-import type { CatalogOption, Certification, CertificationVersionOption } from '@/features/projects/types'
+import type {
+  CatalogOption,
+  Certification,
+  CertificationBenchmark,
+  CertificationCategoryOption,
+  CertificationVersionOption,
+} from '@/features/projects/types'
 
 const option = (id: string, name: string): CatalogOption => ({ id, name })
 
@@ -82,14 +88,14 @@ type UnknownRecord = Record<string, unknown>
 type VersionAccumulator = {
   id: string
   name: string
-  categories: Map<string, CatalogOption>
+  categories: Map<string, CertificationCategoryOption>
 }
 
 type CertificationAccumulator = {
   id: string
   name: string
   versions: Map<string, VersionAccumulator>
-  categories: Map<string, CatalogOption>
+  categories: Map<string, CertificationCategoryOption>
   typologies: Map<string, CatalogOption>
   ratings: Map<string, CatalogOption>
 }
@@ -150,6 +156,73 @@ function readBenchmarks(value: unknown): UnknownRecord[] {
   return value.filter(isRecord)
 }
 
+export function parseCertificationBenchmarks(value: unknown): CertificationBenchmark[] {
+  const seen = new Set<string>()
+  const benchmarks: CertificationBenchmark[] = []
+
+  for (const row of readBenchmarks(value)) {
+    const targetId = firstString(row.target_id, row.targetId)
+    if (!targetId || seen.has(targetId)) continue
+    const minPts = firstNumber(row.min_pts, row.minPts)
+    if (minPts == null) continue
+    const maxPts = firstNumber(row.max_pts, row.maxPts)
+    seen.add(targetId)
+    benchmarks.push({
+      targetId,
+      targetTitle: firstString(row.target_title, row.targetTitle) ?? targetId,
+      minPts,
+      maxPts: maxPts ?? minPts,
+    })
+  }
+
+  return benchmarks
+}
+
+type CertificationSelection = {
+  certificationId?: string | null
+  versionId?: string | null
+  categoryId?: string | null
+}
+
+/**
+ * Benchmarks for the certification_data row chosen in wizard step 2
+ * (cert + version + category). Empty when the selection is missing or ambiguous.
+ */
+export function benchmarksForSelection(
+  catalog: Certification[] | undefined,
+  selection: CertificationSelection,
+): CertificationBenchmark[] {
+  const certificationId = selection.certificationId?.trim()
+  if (!certificationId || !catalog?.length) return []
+
+  const cert = catalog.find((item) => item.id === certificationId)
+  if (!cert) return []
+
+  const versionId = selection.versionId?.trim()
+  const categoryId = selection.categoryId?.trim()
+
+  if (versionId && categoryId) {
+    const nested = cert.versions
+      ?.find((version) => version.id === versionId)
+      ?.categories?.find((category) => category.id === categoryId)
+    return nested?.benchmarks ?? []
+  }
+
+  if (versionId) {
+    const version = cert.versions?.find((item) => item.id === versionId)
+    const categories = version?.categories ?? []
+    if (categories.length === 1) return categories[0]?.benchmarks ?? []
+    return []
+  }
+
+  if (categoryId) {
+    return cert.categories?.find((item) => item.id === categoryId)?.benchmarks ?? []
+  }
+
+  if ((cert.categories?.length ?? 0) === 1) return cert.categories?.[0]?.benchmarks ?? []
+  return []
+}
+
 function typologyKey(value: string): string {
   return value.trim().toLowerCase().replace(/[\s_-]+/g, '')
 }
@@ -203,11 +276,14 @@ export function groupCertificationRows(raw: unknown): Certification[] {
       }
     }
 
+    const benchmarks = parseCertificationBenchmarks(row.benchmark)
+
     if (categoryId) {
-      const category: CatalogOption = {
+      const category: CertificationCategoryOption = {
         id: categoryId,
         name: categoryName ?? categoryId,
         certificationDataId,
+        benchmarks,
       }
       if (!cert.categories.has(categoryId)) cert.categories.set(categoryId, category)
       if (version && !version.categories.has(categoryId)) {
@@ -222,12 +298,11 @@ export function groupCertificationRows(raw: unknown): Certification[] {
       }
     }
 
-    for (const benchmark of readBenchmarks(row.benchmark)) {
-      const ratingId = firstString(benchmark.target_id, benchmark.targetId)
-      if (!ratingId || cert.ratings.has(ratingId)) continue
-      cert.ratings.set(ratingId, {
-        id: ratingId,
-        name: firstString(benchmark.target_title, benchmark.targetTitle) ?? ratingId,
+    for (const benchmark of benchmarks) {
+      if (cert.ratings.has(benchmark.targetId)) continue
+      cert.ratings.set(benchmark.targetId, {
+        id: benchmark.targetId,
+        name: benchmark.targetTitle,
       })
     }
   }

@@ -11,6 +11,7 @@ import { materializeCatalog } from '@/features/scorecard/lib/catalogFactory'
 import { GRIHA_DESIGN_RECORDS } from '@/features/scorecard/data/grihaDesignCatalog'
 import type { CriteriaNode, ProjectCriteriaResponse } from '@/features/scorecard/types'
 import type { CriteriaCatalogQueryArgs } from '@/features/scorecard/lib/mapCriteriaCatalog'
+import type { Certification } from '@/features/projects/types'
 
 vi.mock('sonner', () => ({
   toast: {
@@ -34,7 +35,7 @@ const queryState = vi.hoisted(() => ({
     lastArgs: undefined as { projectId: string } | undefined,
     skip: false,
   },
-  certifications: [] as Array<{ id: string; name: string; shortName?: string; typologies: [] }>,
+  certifications: [] as Certification[],
 }))
 
 vi.mock('@/features/projects/api/projectsApi', () => ({
@@ -144,6 +145,60 @@ function grihaPayload(): ProjectCriteriaResponse {
   })
 }
 
+const grihaBenchmarks = [
+  { targetId: 'C1_T1', targetTitle: 'GRIHA 1 Star', minPts: 25, maxPts: 40 },
+  { targetId: 'C1_T2', targetTitle: 'GRIHA 2 Star', minPts: 41, maxPts: 55 },
+  { targetId: 'C1_T3', targetTitle: 'GRIHA 3 Star', minPts: 56, maxPts: 70 },
+  { targetId: 'C1_T4', targetTitle: 'GRIHA 4 Star', minPts: 71, maxPts: 85 },
+  { targetId: 'C1_T5', targetTitle: 'GRIHA 5 Star', minPts: 86, maxPts: 100 },
+]
+
+const gemsBenchmarks = [
+  { targetId: 'C4_T1', targetTitle: 'GEMS Certified', minPts: 10, maxPts: 20 },
+]
+
+const grihaCatalog: Certification = {
+  id: 'griha',
+  name: 'GRIHA',
+  shortName: 'GRIHA',
+  typologies: [],
+  versions: [
+    {
+      id: 'v2019',
+      name: 'v.2019',
+      categories: [
+        {
+          id: 'new-buildings',
+          name: 'New Buildings',
+          certificationDataId: 1,
+          benchmarks: grihaBenchmarks,
+        },
+      ],
+    },
+  ],
+}
+
+const gemsCatalog: Certification = {
+  id: 'C4',
+  name: 'GEMS',
+  shortName: 'GEMS',
+  typologies: [],
+  versions: [
+    {
+      id: 'C4_V1',
+      name: 'Version 1',
+      categories: [
+        {
+          id: 'C4_V1_D1',
+          name: 'GEMS',
+          certificationDataId: 10,
+          benchmarks: gemsBenchmarks,
+        },
+      ],
+    },
+  ],
+}
+
 function gemsPayload(): ProjectCriteriaResponse {
   return {
     certification: {
@@ -184,7 +239,7 @@ function renderScorecard(
           versionId: overrides.versionId ?? 'v2019',
           categoryId: overrides.categoryId ?? '',
           typologyId: overrides.typologyId ?? '',
-          targetRatingId: '4-star',
+          targetRatingId: 'C1_T4',
         },
         timeline: emptyProjectTimeline,
         project: { name: 'Harbor Campus', id: overrides.projectId },
@@ -205,10 +260,7 @@ describe('ProjectScorecardStep', () => {
     queryState.project.payload = undefined
     queryState.project.lastArgs = undefined
     queryState.project.skip = false
-    queryState.certifications = [
-      { id: 'griha', name: 'GRIHA', shortName: 'GRIHA', typologies: [] },
-      { id: 'C4', name: 'GEMS', shortName: 'GEMS', typologies: [] },
-    ]
+    queryState.certifications = [grihaCatalog, gemsCatalog]
   })
 
   it('renders the summary bar, criteria list, and hierarchical tree from the catalog API', () => {
@@ -221,10 +273,14 @@ describe('ProjectScorecardStep', () => {
         'Build your credit plan, one criterion at a time. Build your credit plan, one criterion at a time.',
       ),
     ).toBeInTheDocument()
-    expect(screen.getByText('Certified 25pts')).toBeInTheDocument()
-    expect(screen.getByText('Silver 50pts')).toBeInTheDocument()
-    expect(screen.getByText('Gold 75pts')).toBeInTheDocument()
-    expect(screen.getByText('Platinum 90pts')).toBeInTheDocument()
+    expect(screen.getByText('GRIHA 1 Star 25pts')).toBeInTheDocument()
+    expect(screen.getByText('GRIHA 2 Star 41pts')).toBeInTheDocument()
+    expect(screen.getByText('GRIHA 3 Star 56pts')).toBeInTheDocument()
+    expect(screen.getByText('GRIHA 4 Star 71pts')).toHaveClass('bg-neutral-900')
+    expect(screen.getByText('GRIHA 5 Star 86pts')).toBeInTheDocument()
+    expect(screen.getByTestId('scorecard-total')).toHaveTextContent('/ 100 pts')
+    expect(screen.queryByText('Certified 25pts')).not.toBeInTheDocument()
+    expect(screen.queryByText('Platinum 90pts')).not.toBeInTheDocument()
     expect(screen.getByTestId('scorecard-criteria-nav')).toBeInTheDocument()
     expect(screen.getByTestId('criteria-nav-6600')).toHaveTextContent(
       '5 Propagating Passive Design Strategies',
@@ -253,6 +309,10 @@ describe('ProjectScorecardStep', () => {
     })
 
     expect(screen.getByText('GEMS Scorecard')).toBeInTheDocument()
+    expect(screen.getByText('GEMS Certified 10pts')).toBeInTheDocument()
+    expect(screen.getByTestId('scorecard-total')).toHaveTextContent('0 / 20 pts')
+    expect(screen.queryByText('GRIHA 1 Star 25pts')).not.toBeInTheDocument()
+    expect(screen.queryByText('Certified 25pts')).not.toBeInTheDocument()
     expect(screen.getByTestId('criteria-nav-9100')).toHaveTextContent('G1 GEMS Campus Planning')
     expect(screen.queryByText(/PG1/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/GEMS Campus Planning/).length).toBeGreaterThan(0)
@@ -263,6 +323,18 @@ describe('ProjectScorecardStep', () => {
       categoryId: 'C4_V1_D1',
       typology: 'CAMPUS',
     })
+  })
+
+  it('does not invent LEED tiers when the selected certification has no benchmarks', () => {
+    queryState.certifications = [{ id: 'griha', name: 'GRIHA', shortName: 'GRIHA', typologies: [] }]
+    renderScorecard()
+
+    expect(screen.queryByText('Certified 25pts')).not.toBeInTheDocument()
+    expect(screen.queryByText('Silver 50pts')).not.toBeInTheDocument()
+    expect(screen.queryByText('GRIHA 1 Star 25pts')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('scorecard-thresholds')).not.toBeInTheDocument()
+    expect(screen.getByTestId('scorecard-total')).not.toHaveTextContent('/')
+    expect(screen.getByTestId('scorecard-total')).toHaveTextContent('pts')
   })
 
   it('shows loading, empty, and error in the tree area', () => {

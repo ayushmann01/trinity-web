@@ -6,7 +6,10 @@ import { persistProjectDraft } from '@/features/projects/state/projectDraftSlice
 import { cloneScorecard, emptyProjectScorecard } from '@/features/projects/schemas/projectScorecard'
 import { emptyProjectCertification } from '@/features/projects/schemas/projectCertification'
 import { useListCertificationsQuery } from '@/features/projects/api/projectsApi'
-import { scorecardCertificationName } from '@/features/projects/lib/certificationCatalog'
+import {
+  benchmarksForSelection,
+  scorecardCertificationName,
+} from '@/features/projects/lib/certificationCatalog'
 import {
   useGetCriteriaCatalogQuery,
   useGetProjectCriteriaQuery,
@@ -30,8 +33,8 @@ import {
 } from '@/features/scorecard/lib/mapCriteriaCatalog'
 import { nextAttemptState, toggleAttemptState } from '@/features/scorecard/lib/toggleSelection'
 import {
-  CERTIFICATION_SCALE,
-  activeThresholdId,
+  certificationScaleFromBenchmarks,
+  scorecardThresholdsFromBenchmarks,
   targetPointsForRating,
 } from '@/features/scorecard/lib/thresholds'
 import { countLeaves } from '@/features/scorecard/lib/countLeaves'
@@ -91,6 +94,18 @@ export function ProjectScorecardStep({
     certification.certificationId,
     certificationName,
   )
+
+  const benchmarks = useMemo(
+    () =>
+      benchmarksForSelection(certifications, {
+        certificationId: certification.certificationId,
+        versionId: certification.versionId,
+        categoryId: certification.categoryId,
+      }),
+    [certifications, certification.certificationId, certification.versionId, certification.categoryId],
+  )
+  const thresholds = useMemo(() => scorecardThresholdsFromBenchmarks(benchmarks), [benchmarks])
+  const certificationMax = certificationScaleFromBenchmarks(benchmarks)
 
   const targetMin = targetPointsForRating(
     certification.targetRatingId,
@@ -219,8 +234,9 @@ export function ProjectScorecardStep({
         onToggleCollapsed={() => setCollapsed((value) => !value)}
         yesPoints={scored.summary.points_attempted}
         maybePoints={scored.summary.points_maybe}
-        totalPoints={CERTIFICATION_SCALE}
-        activeThresholdId={activeThresholdId(certification.targetRatingId)}
+        totalPoints={certificationMax}
+        thresholds={thresholds}
+        activeThresholdId={certification.targetRatingId || null}
       />
       <div className="flex min-h-0 flex-1">
         <ScorecardCriteriaNav

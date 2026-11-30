@@ -9,9 +9,20 @@ export type CatalogOption = {
   certificationDataId?: number
 }
 
+/** One rating band from `certification_data.benchmark`. */
+export type CertificationBenchmark = {
+  targetId: string
+  targetTitle: string
+  minPts: number
+  maxPts: number
+}
+
 export type CertificationTypology = CatalogOption
 
-export type CertificationCategoryOption = CatalogOption
+export type CertificationCategoryOption = CatalogOption & {
+  /** Benchmarks from the matching `certification_data` row (version + category). */
+  benchmarks?: CertificationBenchmark[]
+}
 
 export type CertificationVersionOption = CatalogOption & {
   categories?: CertificationCategoryOption[]
