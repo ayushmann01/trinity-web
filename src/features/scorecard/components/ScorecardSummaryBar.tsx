@@ -1,9 +1,6 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
-import {
-  CERTIFICATION_SCALE,
-  DEFAULT_SCORECARD_THRESHOLDS,
-} from '@/features/scorecard/lib/thresholds'
+import { layoutThresholdMarkers } from '@/features/scorecard/lib/thresholds'
 import type { ScorecardThreshold } from '@/features/scorecard/types'
 
 type ScorecardSummaryBarProps = {
@@ -25,14 +22,17 @@ export function ScorecardSummaryBar({
   onToggleCollapsed,
   yesPoints,
   maybePoints,
-  totalPoints = CERTIFICATION_SCALE,
-  thresholds = DEFAULT_SCORECARD_THRESHOLDS,
+  totalPoints,
+  thresholds = [],
   activeThresholdId,
 }: ScorecardSummaryBarProps) {
-  const scale = Math.max(totalPoints, 1)
   const combined = yesPoints + maybePoints
+  const hasScale = totalPoints != null && totalPoints > 0
+  const scale = hasScale ? totalPoints : Math.max(combined, 1)
   const yesWidth = Math.min(100, (yesPoints / scale) * 100)
   const maybeWidth = Math.min(100 - yesWidth, (maybePoints / scale) * 100)
+  const markers = layoutThresholdMarkers(thresholds, scale)
+  const twoLanes = markers.some((marker) => marker.lane === 1)
 
   return (
     <div
@@ -60,33 +60,45 @@ export function ScorecardSummaryBar({
       </div>
 
       <div className="min-w-0 flex-1 pt-1">
-        <div className="relative mb-2 h-6 w-full">
-          {thresholds.map((tier) => {
-            const left = (tier.points / scale) * 100
-            const highlighted = activeThresholdId === tier.id
-            const reached = combined >= tier.points
-            return (
-              <div
-                key={tier.id}
-                className="absolute top-0 -translate-x-1/2 whitespace-nowrap"
-                style={{ left: `${left}%` }}
-              >
-                <span
+        {markers.length > 0 ? (
+          <div
+            className={cn('relative mb-2 w-full', twoLanes ? 'h-11' : 'h-6')}
+            data-testid="scorecard-thresholds"
+          >
+            {markers.map((tier) => {
+              const highlighted = activeThresholdId === tier.id
+              const reached = combined >= tier.points
+              return (
+                <div
+                  key={tier.id}
                   className={cn(
-                    'inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium',
-                    highlighted
-                      ? 'bg-neutral-900 text-white'
-                      : reached
-                        ? 'bg-neutral-200 text-neutral-800'
-                        : 'bg-neutral-100 text-neutral-500',
+                    'absolute whitespace-nowrap',
+                    tier.align === 'start' && 'translate-x-0',
+                    tier.align === 'center' && '-translate-x-1/2',
+                    tier.align === 'end' && '-translate-x-full',
                   )}
+                  style={{ left: `${tier.leftPercent}%`, top: tier.lane * 18 }}
+                  data-testid={`scorecard-threshold-${tier.id}`}
+                  data-lane={tier.lane}
+                  data-align={tier.align}
                 >
-                  {tier.label} {tier.points}pts
-                </span>
-              </div>
-            )
-          })}
-        </div>
+                  <span
+                    className={cn(
+                      'inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium',
+                      highlighted
+                        ? 'bg-neutral-900 text-white'
+                        : reached
+                          ? 'bg-neutral-200 text-neutral-800'
+                          : 'bg-neutral-100 text-neutral-500',
+                    )}
+                  >
+                    {tier.label} {tier.points}pts
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        ) : null}
         <div
           className="relative h-2 overflow-hidden rounded-full bg-neutral-100"
           role="progressbar"
@@ -105,11 +117,11 @@ export function ScorecardSummaryBar({
             style={{ left: `${yesWidth}%`, width: `${maybeWidth}%` }}
             data-testid="progress-maybe"
           />
-          {thresholds.map((tier) => (
+          {markers.map((tier) => (
             <span
               key={`tick-${tier.id}`}
               className="absolute top-0 h-full w-px bg-white/80"
-              style={{ left: `${(tier.points / scale) * 100}%` }}
+              style={{ left: `${tier.leftPercent}%` }}
             />
           ))}
         </div>
@@ -117,7 +129,7 @@ export function ScorecardSummaryBar({
 
       <div className="w-[140px] shrink-0 text-right">
         <p className="text-[18px] font-semibold tabular-nums text-neutral-900" data-testid="scorecard-total">
-          {combined} / {scale} pts
+          {hasScale ? `${combined} / ${scale} pts` : `${combined} pts`}
         </p>
         <div className="mt-1 flex items-center justify-end gap-3 text-[11px] text-neutral-500">
           <span className="inline-flex items-center gap-1.5">

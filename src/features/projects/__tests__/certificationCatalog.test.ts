@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_CERTIFICATIONS,
+  benchmarksForSelection,
   certificationDataIdFor,
   certificationDisplayName,
   groupCertificationRows,
+  parseCertificationBenchmarks,
   resolveCertifications,
   scorecardCertificationName,
 } from '@/features/projects/lib/certificationCatalog'
@@ -88,20 +90,58 @@ describe('groupCertificationRows', () => {
         id: 'C1_V1',
         name: 'Version 2019',
         categories: [
-          { id: 'C1_V1_D1', name: 'New Buildings', certificationDataId: 1 },
-          { id: 'C1_V1_D2', name: 'Existing Buildings', certificationDataId: 2 },
+          {
+            id: 'C1_V1_D1',
+            name: 'New Buildings',
+            certificationDataId: 1,
+            benchmarks: [
+              { targetId: 'C1_T1', targetTitle: 'GRIHA 1 Star', minPts: 25, maxPts: 40 },
+              { targetId: 'C1_T2', targetTitle: 'GRIHA 2 Star', minPts: 41, maxPts: 55 },
+            ],
+          },
+          {
+            id: 'C1_V1_D2',
+            name: 'Existing Buildings',
+            certificationDataId: 2,
+            benchmarks: [{ targetId: 'C1_T1', targetTitle: 'GRIHA 1 Star', minPts: 25, maxPts: 40 }],
+          },
         ],
       },
       {
         id: 'C1_V2',
         name: 'Version 2015',
-        categories: [{ id: 'C1_V2_D1', name: 'New Buildings', certificationDataId: 3 }],
+        categories: [
+          {
+            id: 'C1_V2_D1',
+            name: 'New Buildings',
+            certificationDataId: 3,
+            benchmarks: [{ targetId: 'C1_T3', targetTitle: 'GRIHA 3 Star', minPts: 56, maxPts: 70 }],
+          },
+        ],
       },
     ])
     expect(griha?.categories).toEqual([
-      { id: 'C1_V1_D1', name: 'New Buildings', certificationDataId: 1 },
-      { id: 'C1_V1_D2', name: 'Existing Buildings', certificationDataId: 2 },
-      { id: 'C1_V2_D1', name: 'New Buildings', certificationDataId: 3 },
+      {
+        id: 'C1_V1_D1',
+        name: 'New Buildings',
+        certificationDataId: 1,
+        benchmarks: [
+          { targetId: 'C1_T1', targetTitle: 'GRIHA 1 Star', minPts: 25, maxPts: 40 },
+          { targetId: 'C1_T2', targetTitle: 'GRIHA 2 Star', minPts: 41, maxPts: 55 },
+        ],
+      },
+      {
+        id: 'C1_V1_D2',
+        name: 'Existing Buildings',
+        certificationDataId: 2,
+        benchmarks: [{ targetId: 'C1_T1', targetTitle: 'GRIHA 1 Star', minPts: 25, maxPts: 40 }],
+      },
+      {
+        id: 'C1_V2_D1',
+        name: 'New Buildings',
+        certificationDataId: 3,
+        benchmarks: [{ targetId: 'C1_T3', targetTitle: 'GRIHA 3 Star', minPts: 56, maxPts: 70 }],
+      },
     ])
     expect(griha?.typologies).toEqual([
       { id: 'OFFICE', name: 'OFFICE' },
@@ -180,5 +220,56 @@ describe('resolveCertifications', () => {
     expect(scorecardCertificationName(undefined, 'C4')).toBe('C4')
     expect(scorecardCertificationName(DEFAULT_CERTIFICATIONS, 'C4')).toBe('C4')
     expect(scorecardCertificationName(undefined, '', 'IGBC')).toBe('IGBC')
+  })
+})
+
+describe('benchmarksForSelection', () => {
+  const catalog = groupCertificationRows([grihaNewBuildings, grihaExisting, grihaV2015, gems])
+
+  it('returns the selected version+category row, not merged ratings across versions', () => {
+    expect(
+      benchmarksForSelection(catalog, {
+        certificationId: 'C1',
+        versionId: 'C1_V1',
+        categoryId: 'C1_V1_D1',
+      }),
+    ).toEqual([
+      { targetId: 'C1_T1', targetTitle: 'GRIHA 1 Star', minPts: 25, maxPts: 40 },
+      { targetId: 'C1_T2', targetTitle: 'GRIHA 2 Star', minPts: 41, maxPts: 55 },
+    ])
+    expect(
+      benchmarksForSelection(catalog, {
+        certificationId: 'C1',
+        versionId: 'C1_V2',
+        categoryId: 'C1_V2_D1',
+      }),
+    ).toEqual([{ targetId: 'C1_T3', targetTitle: 'GRIHA 3 Star', minPts: 56, maxPts: 70 }])
+  })
+
+  it('uses the unique category on a version when category is omitted', () => {
+    expect(
+      benchmarksForSelection(catalog, {
+        certificationId: 'C4',
+        versionId: 'C4_V1',
+      }),
+    ).toEqual([{ targetId: 'C4_T1', targetTitle: 'GEMS Certified', minPts: 10, maxPts: 20 }])
+  })
+
+  it('returns empty when the certification is missing or the version has several categories', () => {
+    expect(benchmarksForSelection(catalog, { certificationId: 'missing', versionId: 'C1_V1' })).toEqual([])
+    expect(benchmarksForSelection(undefined, { certificationId: 'C1', versionId: 'C1_V1' })).toEqual([])
+    expect(benchmarksForSelection(catalog, { certificationId: 'C1', versionId: 'C1_V1' })).toEqual([])
+    expect(benchmarksForSelection(catalog, { certificationId: 'C1' })).toEqual([])
+  })
+
+  it('parses JSON-string benchmarks and skips incomplete bands', () => {
+    expect(
+      parseCertificationBenchmarks(
+        JSON.stringify([
+          { target_id: 'T1', target_title: 'One', min_pts: 10, max_pts: 20 },
+          { target_id: 'T2', target_title: 'Two' },
+        ]),
+      ),
+    ).toEqual([{ targetId: 'T1', targetTitle: 'One', minPts: 10, maxPts: 20 }])
   })
 })
