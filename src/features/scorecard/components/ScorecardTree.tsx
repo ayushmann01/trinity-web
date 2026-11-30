@@ -15,7 +15,11 @@ import {
   pointsLabel,
   referenceItems,
 } from '@/features/scorecard/lib/formatCriteria'
-import { isCountBasedParent } from '@/features/scorecard/lib/criteriaTree'
+import {
+  isAlternativeBranch,
+  isCountBasedParent,
+  normalizeCriteriaState,
+} from '@/features/scorecard/lib/criteriaTree'
 import { cn } from '@/shared/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 import { Textarea } from '@/shared/ui/textarea'
@@ -53,6 +57,15 @@ export function ScorecardTree(props: ScorecardTreeProps) {
   )
 }
 
+function criterionToggle(node: CriteriaNode): 'none' | 'interactive' | 'derived' {
+  if (isAlternativeBranch(node)) return 'interactive'
+  if (node.children.length === 0 && (node.selectable || node.mandatory)) return 'interactive'
+  if (normalizeCriteriaState(node.criteria_state) === 'BRANCH' && node.children.length > 0) {
+    return 'derived'
+  }
+  return 'none'
+}
+
 function CriterionSection({
   node,
   depth,
@@ -60,7 +73,8 @@ function CriterionSection({
 }: ScorecardTreeProps & { node: CriteriaNode; depth: number }) {
   const checklist = isChecklistParent(node)
   const inactive = props.isInactive(node)
-  const leafToggle = node.children.length === 0 && (node.selectable || node.mandatory)
+  const toggle = criterionToggle(node)
+  const leafToggle = toggle !== 'none'
 
   return (
     <article
@@ -73,6 +87,7 @@ function CriterionSection({
           node={node}
           depth={depth}
           leafToggle={leafToggle}
+          derived={toggle === 'derived'}
           inactive={inactive}
           onToggle={props.onToggle}
           hideTitle
@@ -120,7 +135,8 @@ function NestedCriterion({
 }: ScorecardTreeProps & { node: CriteriaNode; depth: number; hidePointChips?: boolean }) {
   const checklist = isChecklistParent(node)
   const inactive = props.isInactive(node)
-  const leafToggle = node.children.length === 0 && (node.selectable || node.mandatory)
+  const toggle = criterionToggle(node)
+  const leafToggle = toggle !== 'none'
 
   return (
     <div
@@ -132,6 +148,7 @@ function NestedCriterion({
         node={node}
         depth={depth}
         leafToggle={leafToggle}
+        derived={toggle === 'derived'}
         inactive={inactive}
         onToggle={props.onToggle}
         hidePointChips={hidePointChips}
@@ -172,6 +189,7 @@ function CriterionHeader({
   node,
   depth,
   leafToggle,
+  derived = false,
   inactive,
   onToggle,
   hideTitle = false,
@@ -180,6 +198,7 @@ function CriterionHeader({
   node: CriteriaNode
   depth: number
   leafToggle: boolean
+  derived?: boolean
   inactive: boolean
   onToggle: (id: number, clicked: 'YES' | 'MAYBE') => void
   hideTitle?: boolean
@@ -194,7 +213,8 @@ function CriterionHeader({
         <AttemptToggle
           state={node.attempt_state}
           mandatory={node.mandatory}
-          disabled={inactive && !node.selectable}
+          disabled={derived || (inactive && !node.selectable)}
+          testId={derived ? `derived-toggle-${node.id}` : `attempt-toggle-${node.id}`}
           onChange={(clicked) => onToggle(node.id, clicked)}
         />
       ) : null}

@@ -377,4 +377,68 @@ describe('ScorecardTree detail actions', () => {
     expect(within(screen.getByTestId('criterion-16106')).queryByLabelText(/maybe.*yes.*max/)).not.toBeInTheDocument()
     expect(within(screen.getByTestId('criterion-16107')).queryByLabelText(/maybe.*yes.*max/)).not.toBeInTheDocument()
   })
+
+  it('shows an enabled toggle on ALTERNATIVE+BRANCH and a derived disabled toggle on a normal BRANCH', () => {
+    renderPanel(
+      node({
+        id: 9,
+        title: 'Rainwater Harvesting',
+        criteria_id: 'P9',
+        children: [
+          node({
+            id: 91,
+            parent_id: 9,
+            criteria_id: 'P-9.1',
+            title: 'Case 1',
+            criteria_state: 'BRANCH',
+            criteria_status: 'ALTERNATIVE',
+            selectable: true,
+            attempt_state: 'YES',
+            children: [
+              node({
+                id: 911,
+                parent_id: 91,
+                title: 'Minimum storage',
+                criteria_state: 'NODE',
+                mandatory: true,
+                attempt_state: 'YES',
+              }),
+            ],
+          }),
+          node({
+            id: 41,
+            parent_id: 9,
+            criteria_id: '4.1',
+            title: 'Parking coverage',
+            criteria_state: 'BRANCH',
+            attempt_state: 'YES',
+            children: [
+              node({
+                id: 42,
+                parent_id: 41,
+                title: '40%',
+                criteria_state: 'NODE',
+                selectable: true,
+                attempt_state: 'YES',
+              }),
+            ],
+          }),
+          node({
+            id: 99,
+            parent_id: 9,
+            title: 'Empty branch',
+            criteria_state: 'BRANCH',
+            selectable: false,
+          }),
+        ],
+      }),
+    )
+
+    const caseToggle = screen.getByTestId('attempt-toggle-91')
+    expect(caseToggle.querySelector('button[aria-label="Mark yes"]')).not.toBeDisabled()
+    expect(screen.getByTestId('derived-toggle-41').querySelector('button[aria-label="Mark yes"]')).toBeDisabled()
+    expect(screen.queryByTestId('attempt-toggle-99')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('derived-toggle-99')).not.toBeInTheDocument()
+  })
 })
+

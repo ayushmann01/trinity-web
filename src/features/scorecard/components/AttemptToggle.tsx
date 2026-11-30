@@ -8,6 +8,7 @@ type AttemptToggleProps = {
   disabled?: boolean
   mandatory?: boolean
   size?: 'sm' | 'md'
+  testId?: string
 }
 
 export function AttemptToggle({
@@ -16,12 +17,13 @@ export function AttemptToggle({
   disabled,
   mandatory,
   size = 'sm',
+  testId,
 }: AttemptToggleProps) {
   const box = size === 'sm' ? 'h-5 w-5' : 'h-6 w-6'
 
   if (mandatory) {
     return (
-      <div className="flex items-center" data-testid="mandatory-lock">
+      <div className="flex items-center" data-testid={testId ?? 'mandatory-lock'}>
         <span
           className={cn(
             'flex items-center justify-center rounded-[5px] bg-violet-600 text-white',
@@ -36,7 +38,7 @@ export function AttemptToggle({
   }
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1" data-testid={testId}>
       <button
         type="button"
         aria-label="Mark maybe"
