@@ -235,6 +235,7 @@ export function LiveGemCalculatorModal({
       <GemCalculatorModal
         open={open}
         credit={credit}
+        calculatorMode="live"
         loadState={open ? loadState : 'ready'}
         panelKey={`${criteriaId}-${session}-${mapped ? 'ready' : 'wait'}`}
         closeOnSave={false}

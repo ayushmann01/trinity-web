@@ -32,6 +32,8 @@ type GemCalculatorModalProps = {
   saveLabel?: string
   allowRowEdits?: boolean
   panelKey?: string | number
+  /** `live` marks the hosted API modal; preview pages keep the default mock. */
+  calculatorMode?: 'live' | 'mock'
 }
 
 function isPortaledPopover(target: EventTarget | null) {
@@ -63,6 +65,7 @@ export function GemCalculatorModal({
   saveLabel,
   allowRowEdits,
   panelKey,
+  calculatorMode = 'mock',
 }: GemCalculatorModalProps) {
   const requestClose = onRequestClose ?? onClose
 
@@ -72,6 +75,7 @@ export function GemCalculatorModal({
         <DialogOverlay data-testid="gem-calculator-overlay" />
         <DialogPrimitive.Content
           data-testid="gem-calculator-modal"
+          data-calculator-mode={calculatorMode}
           aria-describedby={undefined}
           className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[calc(100%-2rem)] max-w-[640px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white p-0 shadow-lg outline-none"
           onOpenAutoFocus={(event) => {

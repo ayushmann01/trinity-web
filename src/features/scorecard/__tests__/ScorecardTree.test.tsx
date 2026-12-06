@@ -61,6 +61,7 @@ function renderPanel(
         onToggleNote={() => onToggleNote(root.id)}
         onCalculatorSave={options.onCalculatorSave}
         calculatorBadges={options.calculatorBadges}
+        calculatorMode="mock"
       />
       <ScorecardTree
         criteria={[root]}
@@ -73,6 +74,7 @@ function renderPanel(
         selectedId={root.id}
         onCalculatorSave={options.onCalculatorSave}
         calculatorBadges={options.calculatorBadges}
+        calculatorMode="mock"
       />
     </>,
   )

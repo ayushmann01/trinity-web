@@ -111,6 +111,7 @@ export function NewProjectPage() {
   const hydratedId = useRef<string | null>(null)
   const localResumeApplied = useRef(false)
   const allowLeaveRef = useRef(false)
+  const ensureProjectInflight = useRef<Promise<string | null> | null>(null)
   const existingProjectId = draft.project.id?.trim() || draftId?.trim()
 
   const profileForm = useForm<ProjectProfileFormValues>({
@@ -312,13 +313,25 @@ export function NewProjectPage() {
       }
       markClean(step, scorecard)
       toast.success('Draft saved')
-      return true
+      return project.id?.trim() || null
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to save draft'))
-      return false
+      return null
     } finally {
       setSavingDraft(false)
     }
+  }
+
+  const ensureProjectForCalculator = async () => {
+    const existing = draft.project.id?.trim() || draftId?.trim()
+    if (existing) return existing
+    if (ensureProjectInflight.current) return ensureProjectInflight.current
+    const pending = saveDraft()
+    ensureProjectInflight.current = pending
+    void pending.finally(() => {
+      if (ensureProjectInflight.current === pending) ensureProjectInflight.current = null
+    })
+    return pending
   }
 
   const liveSnapshot = wizardSnapshot({
@@ -532,6 +545,8 @@ export function NewProjectPage() {
           onBack={() => persistDraft(2)}
           onNext={handleScorecardNext}
           onSaveDraft={handleScorecardSave}
+          calculatorMode="live"
+          onEnsureProject={ensureProjectForCalculator}
         />
       ) : currentStep === 4 ? (
         <form onSubmit={handleTimelineNext} noValidate>

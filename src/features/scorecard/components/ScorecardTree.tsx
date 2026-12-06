@@ -30,6 +30,8 @@ import { cn } from '@/shared/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 import { Textarea } from '@/shared/ui/textarea'
 
+export type ScorecardCalculatorMode = 'live' | 'mock'
+
 type ScorecardTreeProps = {
   criteria: CriteriaNode[]
   notes: Record<string, string>
@@ -40,6 +42,9 @@ type ScorecardTreeProps = {
   isInactive: (node: CriteriaNode) => boolean
   selectedId: number | null
   projectId?: string
+  /** Preview routes pass `mock`. The real app always uses `live` — never inferred from a missing project id. */
+  calculatorMode?: ScorecardCalculatorMode
+  onEnsureProject?: () => Promise<string | null>
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
   onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
   calculatorBadges?: Record<number, CalculatorBadge>
@@ -113,6 +118,8 @@ function CriterionSection({
           onCalculatorApplied={props.onCalculatorApplied}
           calculatorBadges={props.calculatorBadges}
           projectId={props.projectId}
+          calculatorMode={props.calculatorMode}
+          onEnsureProject={props.onEnsureProject}
         />
       )}
       {checklist ? (
@@ -176,6 +183,8 @@ function NestedCriterion({
         onCalculatorApplied={props.onCalculatorApplied}
         calculatorBadges={props.calculatorBadges}
         projectId={props.projectId}
+        calculatorMode={props.calculatorMode}
+        onEnsureProject={props.onEnsureProject}
       />
       {checklist ? (
         <ChecklistBox
@@ -314,34 +323,78 @@ function creditForCriterion(node: CriteriaNode): GemCredit | null {
 function CriterionCalculatorButton({
   node,
   projectId,
+  calculatorMode = 'live',
+  onEnsureProject,
   onSave,
   onApplied,
   badge,
 }: {
   node: CriteriaNode
   projectId?: string
+  calculatorMode?: ScorecardCalculatorMode
+  onEnsureProject?: () => Promise<string | null>
   onSave?: (payload: GemCalculatorSavePayload) => void
   onApplied?: (scorecard: ProjectCriteriaResponse) => void
   badge?: CalculatorBadge
 }) {
   const [open, setOpen] = useState(false)
+  const [opening, setOpening] = useState(false)
+  const [ensuredId, setEnsuredId] = useState('')
+  const openingRef = useRef(false)
   const close = useCallback(() => setOpen(false), [])
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const live = Boolean(projectId)
-  const credit = live ? null : creditForCriterion(node)
-  if (!live && !credit) return null
+  const mock = calculatorMode === 'mock'
+  const liveId = (projectId ?? ensuredId).trim()
+  const credit = mock ? creditForCriterion(node) : null
+  if (mock && !credit) return null
 
   const onSavePayload = (payload: GemCalculatorSavePayload) => {
-    if (onSave) onSave(payload)
-    else toast.success('Calculator saved locally')
+    onSave?.(payload)
+  }
+
+  const handleOpen = async () => {
+    if (mock) {
+      setOpen(true)
+      return
+    }
+    if (openingRef.current) return
+    if (liveId) {
+      setOpen(true)
+      return
+    }
+    if (!onEnsureProject) {
+      toast.error('Could not open calculator')
+      return
+    }
+    openingRef.current = true
+    setOpening(true)
+    try {
+      const id = (await onEnsureProject())?.trim() ?? ''
+      if (id) {
+        setEnsuredId(id)
+        setOpen(true)
+      }
+    } catch {
+      toast.error('Could not save draft')
+    } finally {
+      openingRef.current = false
+      setOpening(false)
+    }
   }
 
   return (
     <>
       <span className="inline-flex items-center gap-1.5">
-        <ActionLink ref={buttonRef} testId={`calculator-${node.id}`} onClick={() => setOpen(true)}>
+        <ActionLink
+          ref={buttonRef}
+          testId={`calculator-${node.id}`}
+          onClick={() => {
+            void handleOpen()
+          }}
+          disabled={opening}
+        >
           <Calculator className="h-3 w-3" />
-          Calculator
+          {opening ? 'Saving…' : 'Calculator'}
         </ActionLink>
         {badge ? (
           <span
@@ -352,10 +405,19 @@ function CriterionCalculatorButton({
           </span>
         ) : null}
       </span>
-      {live && projectId ? (
+      {mock && credit ? (
+        <GemCalculatorModal
+          open={open}
+          credit={credit}
+          calculatorMode="mock"
+          returnFocusRef={buttonRef}
+          onClose={close}
+          onSave={onSavePayload}
+        />
+      ) : liveId ? (
         <LiveGemCalculatorModal
           open={open}
-          projectId={projectId}
+          projectId={liveId}
           criteriaId={node.id}
           header={{
             code: displayCode(node.criteria_id) || String(node.id),
@@ -367,14 +429,6 @@ function CriterionCalculatorButton({
           onClose={close}
           onSave={onSavePayload}
           onApplied={onApplied}
-        />
-      ) : credit ? (
-        <GemCalculatorModal
-          open={open}
-          credit={credit}
-          returnFocusRef={buttonRef}
-          onClose={close}
-          onSave={onSavePayload}
         />
       ) : null}
     </>
@@ -389,6 +443,8 @@ function ActionLinks({
   onCalculatorApplied,
   calculatorBadges,
   projectId,
+  calculatorMode,
+  onEnsureProject,
   clusterNotes = false,
 }: {
   node: CriteriaNode
@@ -398,6 +454,8 @@ function ActionLinks({
   onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
   calculatorBadges?: Record<number, CalculatorBadge>
   projectId?: string
+  calculatorMode?: ScorecardCalculatorMode
+  onEnsureProject?: () => Promise<string | null>
   clusterNotes?: boolean
 }) {
   const hasCalculator = hasCalculatorData(node)
@@ -440,6 +498,8 @@ function ActionLinks({
         <CriterionCalculatorButton
           node={node}
           projectId={projectId}
+          calculatorMode={calculatorMode}
+          onEnsureProject={onEnsureProject}
           onSave={onCalculatorSave}
           onApplied={onCalculatorApplied}
           badge={calculatorBadges?.[node.id]}
@@ -495,6 +555,8 @@ function ActionRow({
   onCalculatorApplied,
   calculatorBadges,
   projectId,
+  calculatorMode,
+  onEnsureProject,
 }: {
   node: CriteriaNode
   note: string
@@ -505,6 +567,8 @@ function ActionRow({
   onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
   calculatorBadges?: Record<number, CalculatorBadge>
   projectId?: string
+  calculatorMode?: ScorecardCalculatorMode
+  onEnsureProject?: () => Promise<string | null>
 }) {
   return (
     <div className="pb-2">
@@ -516,6 +580,8 @@ function ActionRow({
         onCalculatorApplied={onCalculatorApplied}
         calculatorBadges={calculatorBadges}
         projectId={projectId}
+        calculatorMode={calculatorMode}
+        onEnsureProject={onEnsureProject}
       />
       {noteOpen ? <NoteEditor node={node} note={note} onNoteChange={onNoteChange} /> : null}
     </div>
@@ -605,6 +671,8 @@ export function SelectedCriterionHeader({
   onCalculatorApplied,
   calculatorBadges,
   projectId,
+  calculatorMode,
+  onEnsureProject,
 }: {
   node: CriteriaNode
   note: string
@@ -615,6 +683,8 @@ export function SelectedCriterionHeader({
   onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
   calculatorBadges?: Record<number, CalculatorBadge>
   projectId?: string
+  calculatorMode?: ScorecardCalculatorMode
+  onEnsureProject?: () => Promise<string | null>
 }) {
   const code = chipCode(node.criteria_id) || displayCode(node.criteria_id, 0)
   const aim = aimText(node)
@@ -640,6 +710,8 @@ export function SelectedCriterionHeader({
             onCalculatorApplied={onCalculatorApplied}
             calculatorBadges={calculatorBadges}
             projectId={projectId}
+            calculatorMode={calculatorMode}
+            onEnsureProject={onEnsureProject}
             clusterNotes
           />
           <div className="flex items-center gap-1.5">
