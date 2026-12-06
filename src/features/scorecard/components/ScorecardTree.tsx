@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { forwardRef, useCallback, useRef, useState, type ReactNode } from 'react'
 import { Calculator, Paperclip } from 'lucide-react'
 import { toast } from 'sonner'
 import { AttemptToggle, ScoreBoxes } from '@/features/scorecard/components/AttemptToggle'
@@ -263,19 +263,18 @@ function CodeBadge({ code }: { code: string }) {
   )
 }
 
-function ActionLink({
-  children,
-  onClick,
-  disabled,
-  testId,
-}: {
-  children: ReactNode
-  onClick?: () => void
-  disabled?: boolean
-  testId?: string
-}) {
+const ActionLink = forwardRef<
+  HTMLButtonElement,
+  {
+    children: ReactNode
+    onClick?: () => void
+    disabled?: boolean
+    testId?: string
+  }
+>(function ActionLink({ children, onClick, disabled, testId }, ref) {
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onClick}
       disabled={disabled}
@@ -288,7 +287,7 @@ function ActionLink({
       {children}
     </button>
   )
-}
+})
 
 function creditForCriterion(node: CriteriaNode): GemCredit | null {
   return creditFromCalculatorIds({
@@ -310,25 +309,26 @@ function CriterionCalculatorButton({
 }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+  const buttonRef = useRef<HTMLButtonElement>(null)
   const credit = creditForCriterion(node)
   if (!credit) return null
 
   return (
     <>
-      <ActionLink testId={`calculator-${node.id}`} onClick={() => setOpen(true)}>
+      <ActionLink ref={buttonRef} testId={`calculator-${node.id}`} onClick={() => setOpen(true)}>
         <Calculator className="h-3 w-3" />
         Calculator
       </ActionLink>
-      {open ? (
-        <GemCalculatorModal
-          credit={credit}
-          onClose={close}
-          onSave={(payload) => {
-            if (onSave) onSave(payload)
-            else toast.success('Calculator saved locally')
-          }}
-        />
-      ) : null}
+      <GemCalculatorModal
+        open={open}
+        credit={credit}
+        returnFocusRef={buttonRef}
+        onClose={close}
+        onSave={(payload) => {
+          if (onSave) onSave(payload)
+          else toast.success('Calculator saved locally')
+        }}
+      />
     </>
   )
 }

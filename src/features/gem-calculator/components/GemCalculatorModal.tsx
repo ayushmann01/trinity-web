@@ -1,44 +1,65 @@
-import { useEffect } from 'react'
+import { type RefObject } from 'react'
+import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { GemCalculatorPanel } from '@/features/gem-calculator/components/GemCalculatorPanel'
 import type { GemCalculatorSavePayload, GemCredit } from '@/features/gem-calculator/types'
+import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from '@/shared/ui/dialog'
 
 type GemCalculatorModalProps = {
+  open: boolean
   credit: GemCredit
   onClose: () => void
   onSave?: (payload: GemCalculatorSavePayload) => void
+  /** Focus returns here when the dialog closes. */
+  returnFocusRef?: RefObject<HTMLElement | null>
 }
 
-/** Full-screen GEM Calculator. Dismiss and Save both close it. Reset stays inside the panel. */
-export function GemCalculatorModal({ credit, onClose, onSave }: GemCalculatorModalProps) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = previous
-    }
-  }, [onClose])
+function isPortaledPopover(target: EventTarget | null) {
+  return target instanceof Element && Boolean(target.closest('[data-radix-popper-content-wrapper]'))
+}
 
+/**
+ * Calculator as an overlay on the page that opened it.
+ * Esc, backdrop click, Dismiss, and Save all close it. Reset stays inside the panel.
+ */
+export function GemCalculatorModal({
+  open,
+  credit,
+  onClose,
+  onSave,
+  returnFocusRef,
+}: GemCalculatorModalProps) {
   return (
-    <div
-      className="fixed inset-0 z-[80] overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
-      aria-label={credit.title}
-      data-testid="gem-calculator-modal"
-    >
-      <GemCalculatorPanel
-        credit={credit}
-        onDismiss={onClose}
-        onSave={(payload) => {
-          onSave?.(payload)
-          onClose()
-        }}
-      />
-    </div>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogPortal>
+        <DialogOverlay data-testid="gem-calculator-overlay" />
+        <DialogPrimitive.Content
+          data-testid="gem-calculator-modal"
+          aria-describedby={undefined}
+          className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[calc(100%-2rem)] max-w-[640px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[10px] border-0 bg-[#444444] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.28)] outline-none"
+          onInteractOutside={(event) => {
+            if (isPortaledPopover(event.target)) event.preventDefault()
+          }}
+          onPointerDownOutside={(event) => {
+            if (isPortaledPopover(event.target)) event.preventDefault()
+          }}
+          onCloseAutoFocus={(event) => {
+            const trigger = returnFocusRef?.current
+            if (!trigger) return
+            event.preventDefault()
+            trigger.focus()
+          }}
+        >
+          <DialogTitle className="sr-only">{credit.title}</DialogTitle>
+          <GemCalculatorPanel
+            credit={credit}
+            onDismiss={onClose}
+            onSave={(payload) => {
+              onSave?.(payload)
+              onClose()
+            }}
+          />
+        </DialogPrimitive.Content>
+      </DialogPortal>
+    </Dialog>
   )
 }

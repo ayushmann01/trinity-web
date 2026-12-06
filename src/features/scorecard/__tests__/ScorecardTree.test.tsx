@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   ScorecardTree,
@@ -550,7 +550,57 @@ describe('ScorecardTree detail actions', () => {
     expect(dialog).toHaveTextContent('1 pt')
 
     await user.click(within(dialog).getByTestId('gem-dismiss'))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.getByTestId('calculator-11')).toHaveFocus()
+    })
     expect(screen.queryByText('Calculator dismissed.')).not.toBeInTheDocument()
+  })
+
+  it('dims the scorecard behind the dialog and closes from the backdrop or Escape', async () => {
+    const user = userEvent.setup()
+    renderPanel(
+      node({
+        id: 8,
+        title: 'Landscape Best Practices',
+        criteria_id: '8',
+        max_points: 3,
+        calculator_id: ['C-P09-01'],
+        children: [node({ id: 81, parent_id: 8, criteria_id: '8.1', title: 'Pavers' })],
+      }),
+    )
+
+    const button = screen.getByTestId('calculator-8')
+    await user.click(button)
+
+    const dialog = screen.getByRole('dialog', { name: 'Landscape Best Practices' })
+    expect(screen.getByTestId('scorecard-tree')).toBeInTheDocument()
+    expect(screen.getByTestId('selected-criterion-header')).toBeInTheDocument()
+    expect(screen.getByTestId('gem-calculator-overlay')).toHaveClass('bg-black/40')
+    expect(dialog).toHaveClass('max-h-[90vh]')
+    const body = screen.getByTestId('gem-calculator-body')
+    expect(body).toHaveClass('overflow-y-auto')
+    expect(body).not.toContainElement(screen.getByTestId('gem-save'))
+    expect(body).not.toContainElement(screen.getByRole('heading', { name: 'GEM Calculator' }))
+    expect(document.body).toHaveAttribute('data-scroll-locked')
+
+    screen.getByTestId('gem-save').focus()
+    await user.tab()
+    expect(button).not.toHaveFocus()
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(button).toHaveFocus()
+    })
+    expect(document.body).not.toHaveAttribute('data-scroll-locked')
+
+    await user.click(button)
+    await user.click(screen.getByTestId('gem-calculator-overlay'))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(button).toHaveFocus()
+    })
   })
 })
