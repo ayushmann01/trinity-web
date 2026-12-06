@@ -574,6 +574,9 @@ describe('ScorecardTree detail actions', () => {
     await user.click(button)
 
     const dialog = screen.getByRole('dialog', { name: 'Landscape Best Practices' })
+    expect(dialog).toHaveFocus()
+    expect(dialog).toHaveClass('bg-white')
+    expect(screen.getAllByRole('button', { name: /See how it works/ })[0]).not.toHaveFocus()
     expect(screen.getByTestId('scorecard-tree')).toBeInTheDocument()
     expect(screen.getByTestId('selected-criterion-header')).toBeInTheDocument()
     expect(screen.getByTestId('gem-calculator-overlay')).toHaveClass('bg-black/40')

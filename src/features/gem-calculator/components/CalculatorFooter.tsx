@@ -8,7 +8,7 @@ type CalculatorFooterProps = {
 
 export function CalculatorFooter({ onReset, onDismiss, onSave }: CalculatorFooterProps) {
   return (
-    <footer className="flex shrink-0 items-center justify-between border-t border-[#f0f0f0] bg-white px-4 py-2.5">
+    <footer className="flex shrink-0 items-center justify-between border-t border-neutral-200 bg-white px-4 py-2.5">
       <Button
         type="button"
         variant="ghost"

@@ -16,7 +16,7 @@ export function CalculatorCard({ title, howItWorks, children }: CalculatorCardPr
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-[#4b5563] hover:text-[#111827]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-sm text-[12px] font-medium text-[#4b5563] outline-none hover:text-[#111827] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               <span aria-hidden="true" className="text-[13px] leading-none">
                 Σ

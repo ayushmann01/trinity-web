@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { X } from 'lucide-react'
 import { AttributedInput } from '@/features/gem-calculator/components/AttributedInput'
 import { CalculatorCard } from '@/features/gem-calculator/components/CalculatorCard'
 import { CalculatorFooter } from '@/features/gem-calculator/components/CalculatorFooter'
@@ -92,16 +93,30 @@ export function GemCalculatorPanel({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="gem-calculator">
-      <h1 className="shrink-0 px-2 pb-2 pt-3 text-[18px] font-medium tracking-tight text-[#a7a7a7]">
-        {screenTitle}
-      </h1>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] bg-white shadow-[0_8px_24px_rgba(0,0,0,0.18)]">
-        <header className="flex shrink-0 items-baseline gap-2 px-3.5 pt-3">
-          <span className="text-[13px] font-bold text-[#0a0a0a]">{credit.code}</span>
-          <h2 className="text-[13px] font-semibold text-[#0a0a0a]">{credit.title}</h2>
-          <span className="text-[13px] font-normal text-[#9a9a9a]">• {credit.pointsLabel}</span>
-        </header>
+    <div className="flex min-h-0 flex-1 flex-col bg-white" data-testid="gem-calculator">
+      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-neutral-200 px-4 py-3">
+        <div className="min-w-0">
+          <h1 className="text-[12px] font-medium text-neutral-400">{screenTitle}</h1>
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+            <span className="text-[15px] font-semibold text-neutral-900">{credit.code}</span>
+            <h2 className="text-[15px] font-semibold text-neutral-900">{credit.title}</h2>
+            <span className="text-[13px] text-neutral-400">• {credit.pointsLabel}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          aria-label="Close"
+          data-testid="gem-close"
+          onClick={() => {
+            if (onDismiss) onDismiss()
+            else setDismissed(true)
+          }}
+          className="-mr-1 -mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-neutral-400 outline-none hover:bg-neutral-100 hover:text-neutral-700 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <X className="h-4 w-4" aria-hidden />
+        </button>
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col">
         <div
           className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-3"
           data-testid="gem-calculator-body"
