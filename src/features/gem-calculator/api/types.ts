@@ -90,13 +90,17 @@ export type CalculatorCreditDto = {
   calculators: CalculatorDto[]
 }
 
-/** PUT /calculator/inputs and POST /preview — plan contract until those branches land. */
+/**
+ * PUT /calculator/inputs and POST /preview — trinity PRs #19 / #20.
+ * Empty `value` (`null` or `""`) deletes that input row. Profile-backed keys 400.
+ */
 export type CalculatorJsonValue = string | number | boolean | null
 
 export type CalculatorInputValue = {
   var_key: string
   row_index: number
-  value: CalculatorJsonValue
+  /** Typed JSON on write; `null` or `""` deletes. Backend schema is `unknown`. */
+  value: unknown
   unit?: string | null
 }
 
@@ -131,9 +135,10 @@ export type CalculatorApplyRequest = {
   input_hash: string
 }
 
+/** POST /calculator/apply — trinity PR #20. 404 / 409 `Result is stale` / 422. */
 export type CalculatorApplyDto = {
   scorecard: ProjectCriteriaResponse
-  result: CalculatorPreviewResultDto
+  result: CalculatorResultDto
 }
 
 export type CalculatorStatusDto = {

@@ -96,9 +96,11 @@ export const gemCalculatorApi = baseApi.injectEndpoints({
         body: { calc_id, attempt_state, input_hash },
       }),
       transformResponse: asApply,
-      invalidatesTags: (_res, _err, { projectId }) => [
+      invalidatesTags: (_res, _err, { projectId, criteriaId }) => [
         { type: 'Scorecard', id: `${projectId}-criteria` },
         { type: 'Scorecard', id: projectId },
+        { type: 'Calculator', id: `${projectId}:${criteriaId}` },
+        { type: 'Calculator', id: projectId },
         { type: 'CalculatorStatus', id: projectId },
       ],
     }),

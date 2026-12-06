@@ -20,7 +20,7 @@ describe('gemCalculatorApi paths', () => {
     expect(calculatorStatusPath('proj-1')).toBe('/projects/proj-1/calculators/status')
   })
 
-  it('matches the planned write paths for save, preview, and apply', () => {
+  it('matches trinity PUT inputs, POST preview, and POST apply', () => {
     expect(calculatorPath('proj-1', 15502, '/inputs')).toBe(
       '/projects/proj-1/criteria/15502/calculator/inputs',
     )
@@ -47,17 +47,21 @@ describe('gemCalculatorApi paths', () => {
 describe('calculator errors', () => {
   it('reads the { error: { message, details } } envelope after unwrap', () => {
     const stale = { status: 409, data: { message: 'Result is stale' } }
-    const nothing = { status: 422, data: { message: 'Nothing to apply' } }
+    const nothing = { status: 422, data: { message: 'Calculator awarded 0 points' } }
     const badValue = {
       status: 400,
-      data: { message: 'Bad values', details: { landscape_natural_m2: 'Must be a number' } },
+      data: {
+        message: 'Invalid calculator values',
+        details: { site_area_m2: 'Comes from the project profile' },
+      },
     }
 
     expect(isCalculatorStaleError(stale)).toBe(true)
     expect(isCalculatorNothingToApplyError(nothing)).toBe(true)
-    expect(calculatorErrorMessage(badValue)).toBe('Bad values')
+    expect(calculatorErrorMessage(stale)).toBe('Result is stale')
+    expect(calculatorErrorMessage(badValue)).toBe('Invalid calculator values')
     expect(calculatorFieldErrors(badValue)).toEqual({
-      landscape_natural_m2: 'Must be a number',
+      site_area_m2: 'Comes from the project profile',
     })
   })
 })
