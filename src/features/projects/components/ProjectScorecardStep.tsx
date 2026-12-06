@@ -60,6 +60,13 @@ type ProjectScorecardStepProps = {
   criteriaOverride?: ProjectCriteriaResponse | null
   /** Criterion to show before the user picks one in the nav. */
   initialCriterionId?: number
+  /** Route or ensured project id. Overrides the wizard draft id when set. */
+  projectId?: string
+  /** Preview routes pass `mock`. The real app always uses the live calculator. */
+  calculatorMode?: 'live' | 'mock'
+  onEnsureProject?: () => Promise<string | null>
+  /** `project` hides Next: Timeline and labels Back as Back to project. */
+  layout?: 'wizard' | 'project'
 }
 
 export function ProjectScorecardStep({
@@ -69,14 +76,21 @@ export function ProjectScorecardStep({
   certificationName,
   criteriaOverride,
   initialCriterionId,
+  projectId: projectIdProp,
+  calculatorMode = 'live',
+  onEnsureProject,
+  layout = 'wizard',
 }: ProjectScorecardStepProps) {
   const dispatch = useAppDispatch()
   const draft = useAppSelector((state) => state.projectDraft)
   const certification = draft.certification ?? emptyProjectCertification
   const stored = draft.scorecard ?? emptyProjectScorecard
-  const projectId = draft.project.id
+  const liveProjectId = (projectIdProp ?? draft.project.id)?.trim() || undefined
   const catalogArgs = criteriaCatalogQueryArgs(certification)
-  const skipCatalog = Boolean(projectId) || !catalogArgs
+  const [loadFromProject] = useState(() =>
+    Boolean(projectIdProp?.trim() || draft.project.id?.trim()),
+  )
+  const skipCatalog = loadFromProject || !catalogArgs
   const { data: certifications } = useListCertificationsQuery()
   const catalogQuery = useGetCriteriaCatalogQuery(
     catalogArgs ?? { certificationId: '', versionId: '' },
@@ -85,21 +99,21 @@ export function ProjectScorecardStep({
     },
   )
   const projectQuery = useGetProjectCriteriaQuery(
-    { projectId: String(projectId) },
-    { skip: !projectId },
+    { projectId: String(liveProjectId) },
+    { skip: !loadFromProject || !liveProjectId },
   )
-  const activeQuery = projectId ? projectQuery : catalogQuery
+  const activeQuery = loadFromProject ? projectQuery : catalogQuery
   const apiPayload = criteriaOverride ?? activeQuery.data
   const { data: calculatorStatuses } = useGetCalculatorStatusQuery(
-    { projectId: String(projectId) },
-    { skip: !projectId },
+    { projectId: String(liveProjectId) },
+    { skip: !liveProjectId },
   )
   const calculatorBadges = useMemo(
     () => calculatorBadgesByCriteriaId(calculatorStatuses),
     [calculatorStatuses],
   )
   const hasCriteriaRequest =
-    criteriaOverride != null ? false : Boolean(projectId) || Boolean(catalogArgs)
+    criteriaOverride != null ? false : loadFromProject || Boolean(catalogArgs)
   const isLoading = hasCriteriaRequest ? activeQuery.isLoading : false
   const isError = hasCriteriaRequest ? activeQuery.isError : false
 
@@ -310,7 +324,9 @@ export function ProjectScorecardStep({
                 noteOpen={expandedNotes.has(selected.id)}
                 onNoteChange={(value) => handleNoteChange(selected.id, value)}
                 onToggleNote={() => handleToggleNote(selected.id)}
-                projectId={projectId || undefined}
+                projectId={liveProjectId}
+                calculatorMode={calculatorMode}
+                onEnsureProject={onEnsureProject}
                 calculatorBadges={calculatorBadges}
                 onCalculatorApplied={handleCalculatorApplied}
               />
@@ -331,7 +347,9 @@ export function ProjectScorecardStep({
                 onToggleNote={handleToggleNote}
                 isInactive={isInactive}
                 selectedId={selected?.id ?? null}
-                projectId={projectId || undefined}
+                projectId={liveProjectId}
+                calculatorMode={calculatorMode}
+                onEnsureProject={onEnsureProject}
                 calculatorBadges={calculatorBadges}
                 onCalculatorApplied={handleCalculatorApplied}
               />
@@ -351,7 +369,7 @@ export function ProjectScorecardStep({
           data-testid="scorecard-back"
         >
           <ArrowLeft className="mr-1.5 h-4 w-4" />
-          Back to certification
+          {layout === 'project' ? 'Back to project' : 'Back to certification'}
         </Button>
         <div className="flex items-center gap-4">
           <button
@@ -364,15 +382,17 @@ export function ProjectScorecardStep({
           >
             Save your selections as a draft
           </button>
-          <Button
-            type="button"
-            className="h-9 rounded-md bg-blue-600 px-4 text-[13px] font-medium text-white hover:bg-blue-700"
-            onClick={() => onNext(currentDraft())}
-            data-testid="scorecard-next"
-          >
-            Next: Timeline
-            <ArrowRight className="ml-1.5 h-4 w-4" />
-          </Button>
+          {layout === 'project' ? null : (
+            <Button
+              type="button"
+              className="h-9 rounded-md bg-blue-600 px-4 text-[13px] font-medium text-white hover:bg-blue-700"
+              onClick={() => onNext(currentDraft())}
+              data-testid="scorecard-next"
+            >
+              Next: Timeline
+              <ArrowRight className="ml-1.5 h-4 w-4" />
+            </Button>
+          )}
         </div>
       </div>
     </div>

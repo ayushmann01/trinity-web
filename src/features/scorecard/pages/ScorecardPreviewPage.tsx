@@ -49,6 +49,7 @@ export function ScorecardPreviewPage() {
         certificationName="GRIHA"
         criteriaOverride={criteria}
         initialCriterionId={LANDSCAPE_CRITERION_ID}
+        calculatorMode="mock"
       />
     </ProjectWizardShell>
   )
