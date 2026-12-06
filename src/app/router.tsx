@@ -12,6 +12,7 @@ import { NewProjectPage } from '@/features/projects/pages/NewProjectPage'
 import { EligibilityPlaceholderPage } from '@/features/projects/pages/EligibilityPlaceholderPage'
 import { ScorecardPage } from '@/features/scorecard/pages/ScorecardPage'
 import { ReviewPreviewPage } from '@/features/review/pages/ReviewPreviewPage'
+import { GemCalculatorPage } from '@/features/gem-calculator/pages/GemCalculatorPage'
 
 export const router = createBrowserRouter([
   {
@@ -37,6 +38,7 @@ export const router = createBrowserRouter([
   },
   // Dev-only preview routes (no auth). Safe to keep; hidden from navigation.
   { path: '/preview/review', element: <ReviewPreviewPage /> },
+  { path: '/preview/gem-calculator', element: <GemCalculatorPage /> },
   {
     path: '/app',
     element: <ProtectedRoute />,
