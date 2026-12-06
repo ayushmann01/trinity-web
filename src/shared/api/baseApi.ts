@@ -130,6 +130,8 @@ export const baseApi = createApi({
     'StakeholderBuckets',
     'Certifications',
     'Scorecard',
+    'Calculator',
+    'CalculatorStatus',
   ],
   endpoints: () => ({}),
 })

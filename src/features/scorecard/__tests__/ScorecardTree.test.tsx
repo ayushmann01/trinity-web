@@ -44,6 +44,7 @@ function renderPanel(
     onNoteChange?: (id: number, note: string) => void
     onToggleNote?: (id: number) => void
     onCalculatorSave?: (payload: { creditId: string }) => void
+    calculatorBadges?: Record<number, { kind: 'applied'; label: string }>
   } = {},
 ) {
   const notes = options.notes ?? {}
@@ -59,6 +60,7 @@ function renderPanel(
         onNoteChange={(value) => onNoteChange(root.id, value)}
         onToggleNote={() => onToggleNote(root.id)}
         onCalculatorSave={options.onCalculatorSave}
+        calculatorBadges={options.calculatorBadges}
       />
       <ScorecardTree
         criteria={[root]}
@@ -70,6 +72,7 @@ function renderPanel(
         isInactive={() => false}
         selectedId={root.id}
         onCalculatorSave={options.onCalculatorSave}
+        calculatorBadges={options.calculatorBadges}
       />
     </>,
   )
@@ -100,6 +103,20 @@ describe('ScorecardTree detail actions', () => {
       }),
     )
     expect(screen.queryByTestId('calculator-1')).not.toBeInTheDocument()
+  })
+
+  it('shows calculator status badges from GET /calculators/status', () => {
+    renderPanel(
+      node({
+        id: 1,
+        title: 'Landscape area',
+        criteria_id: 'P6',
+        calculator_id: ['C-P06-01'],
+        children: [node({ id: 11, parent_id: 1, criteria_id: 'P6', title: 'Aim' })],
+      }),
+      { calculatorBadges: { 1: { kind: 'applied', label: 'Applied' } } },
+    )
+    expect(screen.getByTestId('calculator-badge-1')).toHaveTextContent('Applied')
   })
 
   it('shows References only when references is a non-empty value', () => {
@@ -486,7 +503,7 @@ describe('ScorecardTree detail actions', () => {
         criteria_id: '8',
         description: 'Reduce irrigation demand.',
         max_points: 3,
-        calculator_id: ['C-P09-01', 'C_P09_02'],
+        calculator_id: ['C-P06-01', 'C-P23-03'],
         children: [node({ id: 81, parent_id: 8, criteria_id: '8.1', title: 'Pavers' })],
       }),
       { onCalculatorSave },
@@ -499,21 +516,20 @@ describe('ScorecardTree detail actions', () => {
     expect(dialog).toHaveTextContent('3 pts')
     expect(dialog).toHaveTextContent('Reduce irrigation demand.')
     expect(
-      within(dialog).getByRole('heading', { name: 'Landscape Area Calculator' }),
+      within(dialog).getByRole('heading', { name: 'Landscape area percentage' }),
     ).toBeInTheDocument()
     expect(
-      within(dialog).getByRole('heading', { name: 'Rainwater Storage & Harvesting Calculator' }),
+      within(dialog).getByRole('heading', { name: 'Lighting power density' }),
     ).toBeInTheDocument()
-    expect(
-      within(dialog).getAllByRole('heading', { name: 'Landscape Area Calculator' }),
-    ).toHaveLength(1)
+    expect(within(dialog).getByTestId('field-site_area_m2')).toBeDisabled()
+    expect(within(dialog).getByText('SP_01')).toBeInTheDocument()
 
-    const area = within(dialog).getByTestId('field-C-P09-01-landscape-1')
+    const area = within(dialog).getByTestId('field-landscape_natural_m2')
     await user.clear(area)
     await user.type(area, '100')
     expect(area).toHaveValue('100')
     await user.click(within(dialog).getByTestId('gem-reset'))
-    expect(within(dialog).getByTestId('field-C-P09-01-landscape-1')).toHaveValue('450')
+    expect(within(dialog).getByTestId('field-landscape_natural_m2')).toHaveValue('450')
 
     await user.click(within(dialog).getByTestId('gem-save'))
     expect(onCalculatorSave).toHaveBeenCalledWith(
@@ -565,7 +581,7 @@ describe('ScorecardTree detail actions', () => {
         title: 'Landscape Best Practices',
         criteria_id: '8',
         max_points: 3,
-        calculator_id: ['C-P09-01'],
+        calculator_id: ['C-P06-01'],
         children: [node({ id: 81, parent_id: 8, criteria_id: '8.1', title: 'Pavers' })],
       }),
     )

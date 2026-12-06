@@ -63,6 +63,15 @@ vi.mock('@/features/stakeholders/api/stakeholdersApi', () => ({
   useCreateStakeholderMutation: () => [vi.fn(), { isLoading: false }],
 }))
 
+vi.mock('@/features/gem-calculator/api/gemCalculatorApi', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/features/gem-calculator/api/gemCalculatorApi')>()
+  return {
+    ...actual,
+    useGetCalculatorStatusQuery: () => ({ data: [], isLoading: false, isError: false }),
+  }
+})
+
 vi.mock('@/features/scorecard/api/scorecardApi', () => ({
   useGetCriteriaCatalogQuery: (args: CriteriaCatalogQueryArgs, opts?: { skip?: boolean }) => {
     queryState.catalog.lastArgs = args

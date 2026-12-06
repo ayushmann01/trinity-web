@@ -3,8 +3,11 @@ import { Calculator, Paperclip } from 'lucide-react'
 import { toast } from 'sonner'
 import { AttemptToggle, ScoreBoxes } from '@/features/scorecard/components/AttemptToggle'
 import { GemCalculatorModal } from '@/features/gem-calculator/components/GemCalculatorModal'
+import { LiveGemCalculatorModal } from '@/features/gem-calculator/components/LiveGemCalculatorModal'
 import { creditFromCalculatorIds } from '@/features/gem-calculator/mock/calculatorCatalog'
+import type { CalculatorBadge } from '@/features/gem-calculator/lib/calculatorBadge'
 import type { GemCalculatorSavePayload, GemCredit } from '@/features/gem-calculator/types'
+import type { CriteriaNode, ProjectCriteriaResponse } from '@/features/scorecard/types'
 import {
   aimText,
   calculatorIdsOf,
@@ -26,7 +29,6 @@ import {
 import { cn } from '@/shared/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 import { Textarea } from '@/shared/ui/textarea'
-import type { CriteriaNode } from '@/features/scorecard/types'
 
 type ScorecardTreeProps = {
   criteria: CriteriaNode[]
@@ -37,7 +39,10 @@ type ScorecardTreeProps = {
   onToggleNote: (id: number) => void
   isInactive: (node: CriteriaNode) => boolean
   selectedId: number | null
+  projectId?: string
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
+  onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
+  calculatorBadges?: Record<number, CalculatorBadge>
 }
 
 /** Right panel: the selected top-level criterion and its descendants only. */
@@ -105,6 +110,9 @@ function CriterionSection({
           onNoteChange={(value) => props.onNoteChange(node.id, value)}
           onToggleNote={() => props.onToggleNote(node.id)}
           onCalculatorSave={props.onCalculatorSave}
+          onCalculatorApplied={props.onCalculatorApplied}
+          calculatorBadges={props.calculatorBadges}
+          projectId={props.projectId}
         />
       )}
       {checklist ? (
@@ -165,6 +173,9 @@ function NestedCriterion({
         onNoteChange={(value) => props.onNoteChange(node.id, value)}
         onToggleNote={() => props.onToggleNote(node.id)}
         onCalculatorSave={props.onCalculatorSave}
+        onCalculatorApplied={props.onCalculatorApplied}
+        calculatorBadges={props.calculatorBadges}
+        projectId={props.projectId}
       />
       {checklist ? (
         <ChecklistBox
@@ -302,33 +313,70 @@ function creditForCriterion(node: CriteriaNode): GemCredit | null {
 
 function CriterionCalculatorButton({
   node,
+  projectId,
   onSave,
+  onApplied,
+  badge,
 }: {
   node: CriteriaNode
+  projectId?: string
   onSave?: (payload: GemCalculatorSavePayload) => void
+  onApplied?: (scorecard: ProjectCriteriaResponse) => void
+  badge?: CalculatorBadge
 }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const credit = creditForCriterion(node)
-  if (!credit) return null
+  const live = Boolean(projectId)
+  const credit = live ? null : creditForCriterion(node)
+  if (!live && !credit) return null
+
+  const onSavePayload = (payload: GemCalculatorSavePayload) => {
+    if (onSave) onSave(payload)
+    else toast.success('Calculator saved locally')
+  }
 
   return (
     <>
-      <ActionLink ref={buttonRef} testId={`calculator-${node.id}`} onClick={() => setOpen(true)}>
-        <Calculator className="h-3 w-3" />
-        Calculator
-      </ActionLink>
-      <GemCalculatorModal
-        open={open}
-        credit={credit}
-        returnFocusRef={buttonRef}
-        onClose={close}
-        onSave={(payload) => {
-          if (onSave) onSave(payload)
-          else toast.success('Calculator saved locally')
-        }}
-      />
+      <span className="inline-flex items-center gap-1.5">
+        <ActionLink ref={buttonRef} testId={`calculator-${node.id}`} onClick={() => setOpen(true)}>
+          <Calculator className="h-3 w-3" />
+          Calculator
+        </ActionLink>
+        {badge ? (
+          <span
+            data-testid={`calculator-badge-${node.id}`}
+            className="text-[10px] font-medium text-neutral-400"
+          >
+            {badge.label}
+          </span>
+        ) : null}
+      </span>
+      {live && projectId ? (
+        <LiveGemCalculatorModal
+          open={open}
+          projectId={projectId}
+          criteriaId={node.id}
+          header={{
+            code: displayCode(node.criteria_id) || String(node.id),
+            title: displayTitle(node),
+            pointsLabel: pointsLabel(node.max_points),
+            description: node.description,
+          }}
+          returnFocusRef={buttonRef}
+          onClose={close}
+          onSave={onSavePayload}
+          onApplied={onApplied}
+        />
+      ) : credit ? (
+        <GemCalculatorModal
+          open={open}
+          credit={credit}
+          returnFocusRef={buttonRef}
+          onClose={close}
+          onSave={onSavePayload}
+        />
+      ) : null}
     </>
   )
 }
@@ -338,12 +386,18 @@ function ActionLinks({
   noteOpen,
   onToggleNote,
   onCalculatorSave,
+  onCalculatorApplied,
+  calculatorBadges,
+  projectId,
   clusterNotes = false,
 }: {
   node: CriteriaNode
   noteOpen: boolean
   onToggleNote: () => void
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
+  onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
+  calculatorBadges?: Record<number, CalculatorBadge>
+  projectId?: string
   clusterNotes?: boolean
 }) {
   const hasCalculator = hasCalculatorData(node)
@@ -382,7 +436,15 @@ function ActionLinks({
           </PopoverContent>
         </Popover>
       ) : null}
-      {hasCalculator ? <CriterionCalculatorButton node={node} onSave={onCalculatorSave} /> : null}
+      {hasCalculator ? (
+        <CriterionCalculatorButton
+          node={node}
+          projectId={projectId}
+          onSave={onCalculatorSave}
+          onApplied={onCalculatorApplied}
+          badge={calculatorBadges?.[node.id]}
+        />
+      ) : null}
     </>
   )
 
@@ -430,6 +492,9 @@ function ActionRow({
   onNoteChange,
   onToggleNote,
   onCalculatorSave,
+  onCalculatorApplied,
+  calculatorBadges,
+  projectId,
 }: {
   node: CriteriaNode
   note: string
@@ -437,6 +502,9 @@ function ActionRow({
   onNoteChange: (value: string) => void
   onToggleNote: () => void
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
+  onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
+  calculatorBadges?: Record<number, CalculatorBadge>
+  projectId?: string
 }) {
   return (
     <div className="pb-2">
@@ -445,6 +513,9 @@ function ActionRow({
         noteOpen={noteOpen}
         onToggleNote={onToggleNote}
         onCalculatorSave={onCalculatorSave}
+        onCalculatorApplied={onCalculatorApplied}
+        calculatorBadges={calculatorBadges}
+        projectId={projectId}
       />
       {noteOpen ? <NoteEditor node={node} note={note} onNoteChange={onNoteChange} /> : null}
     </div>
@@ -531,6 +602,9 @@ export function SelectedCriterionHeader({
   onNoteChange,
   onToggleNote,
   onCalculatorSave,
+  onCalculatorApplied,
+  calculatorBadges,
+  projectId,
 }: {
   node: CriteriaNode
   note: string
@@ -538,6 +612,9 @@ export function SelectedCriterionHeader({
   onNoteChange: (value: string) => void
   onToggleNote: () => void
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
+  onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
+  calculatorBadges?: Record<number, CalculatorBadge>
+  projectId?: string
 }) {
   const code = chipCode(node.criteria_id) || displayCode(node.criteria_id, 0)
   const aim = aimText(node)
@@ -560,6 +637,9 @@ export function SelectedCriterionHeader({
             noteOpen={noteOpen}
             onToggleNote={onToggleNote}
             onCalculatorSave={onCalculatorSave}
+            onCalculatorApplied={onCalculatorApplied}
+            calculatorBadges={calculatorBadges}
+            projectId={projectId}
             clusterNotes
           />
           <div className="flex items-center gap-1.5">

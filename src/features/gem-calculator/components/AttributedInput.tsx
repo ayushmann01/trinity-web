@@ -13,6 +13,7 @@ type AttributedInputProps = {
   info?: string
   attribution?: FieldAttribution
   testId?: string
+  error?: string
 }
 
 export function AttributedInput({
@@ -24,6 +25,7 @@ export function AttributedInput({
   info,
   attribution,
   testId,
+  error,
 }: AttributedInputProps) {
   return (
     <div className="min-w-0">
@@ -48,7 +50,11 @@ export function AttributedInput({
             : 'bg-white text-[#1f2937]',
         )}
       />
-      {attribution ? (
+      {error ? (
+        <p className="mt-1 text-[10.5px] text-red-600" data-testid={`${testId ?? id}-error`}>
+          {error}
+        </p>
+      ) : attribution ? (
         <p className="mt-1 flex items-center gap-1 text-[10.5px] text-[#a8b0bd]">
           <RefreshCcw className="h-2.5 w-2.5" aria-hidden="true" />
           <span>

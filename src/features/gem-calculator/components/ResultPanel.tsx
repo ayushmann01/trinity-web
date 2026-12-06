@@ -13,10 +13,14 @@ type ResultPanelProps = {
 
 export function ResultPanel({ config, percentage, testIdPrefix }: ResultPanelProps) {
   const compact = config.compact === true
+  const displayPercent = config.metricPercent !== undefined ? (config.metricPercent ?? 0) : percentage
   const helper = config.helperTemplate
-    ? fillHelperTemplate(config.helperTemplate, percentage)
+    ? fillHelperTemplate(config.helperTemplate, displayPercent)
     : null
-  const activeId = activeBenchmarkId(config.benchmarks, percentage)
+  const activeId =
+    config.activeBandId === undefined
+      ? activeBenchmarkId(config.benchmarks, displayPercent)
+      : config.activeBandId
   const warning = config.notice?.tone === 'warning' ? config.notice : null
   const muted = config.notice?.tone === 'muted' ? config.notice : null
 
@@ -44,8 +48,11 @@ export function ResultPanel({ config, percentage, testIdPrefix }: ResultPanelPro
             )}
             data-testid={`${testIdPrefix}-percentage`}
           >
-            {formatPercentage(percentage)}
+            {formatPercentage(displayPercent)}
           </p>
+          {config.statusLabel ? (
+            <p className="mt-1 text-[11px] leading-none text-[#8b97a8]">{config.statusLabel}</p>
+          ) : null}
           {helper ? (
             <p className="mt-1.5 max-w-[148px] text-[11px] leading-[1.35] text-[#8b97a8]">
               {helper}

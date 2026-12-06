@@ -1,7 +1,9 @@
 import {
-  landscapeAreaCalculator,
-  rainwaterFixturesCalculator,
-} from '@/features/gem-calculator/mock/gemCalculatorMock'
+  fixturesCalculatorCredit,
+  landscapeCalculatorCreditComputed,
+} from '@/features/gem-calculator/mock/calculatorApiFixture'
+import { landscapeAreaCalculator } from '@/features/gem-calculator/mock/gemCalculatorMock'
+import { mapCalculatorResponse } from '@/features/gem-calculator/lib/mapCalculatorResponse'
 import type {
   GemCalculatorSection,
   GemCredit,
@@ -9,12 +11,10 @@ import type {
 } from '@/features/gem-calculator/types'
 
 /**
- * Stand-in for `calc_definitions` / `calc_variables`.
- *
- * `criteria_data.calculator_id` is a text array. Each id becomes one calculator
- * card. Known ids reuse the P6 landscape and rainwater mocks. Anything else
- * still opens a generic card titled with the id, so the scorecard button always
- * has somewhere to go. Swap this map for the calculator API later.
+ * Preview stand-in keyed by calc_id. Layout comes from the API fixtures:
+ * C-P06-01 is landscape fields, C-P23-03 is the fixtures table.
+ * Unknown ids still open a generic card so the scorecard button always has
+ * somewhere to go. Live scorecard loads GET /calculator instead of this map.
  */
 
 const FALLBACK_METHODOLOGY =
@@ -25,9 +25,17 @@ export function normalizeCalcId(id: string): string {
   return id.trim().replace(/_/g, '-')
 }
 
-const knownCalculators: Record<string, (id: string) => GemCalculatorSection> = {
-  'C-P09-01': (id) => landscapeAreaCalculator(id),
-  'C-P09-02': (id) => rainwaterFixturesCalculator(id, 'C-P09-01'),
+function sectionFromCredit(
+  creditDto: Parameters<typeof mapCalculatorResponse>[0],
+  calcId: string,
+): GemCalculatorSection | null {
+  const mapped = mapCalculatorResponse(creditDto)
+  return mapped?.calculators.find((section) => section.id === calcId) ?? null
+}
+
+const knownCalculators: Record<string, () => GemCalculatorSection | null> = {
+  'C-P06-01': () => sectionFromCredit(landscapeCalculatorCreditComputed, 'C-P06-01'),
+  'C-P23-03': () => sectionFromCredit(fixturesCalculatorCredit, 'C-P23-03'),
 }
 
 function genericCalculator(id: string): LandscapeAreaCalculator {
@@ -51,8 +59,8 @@ function genericCalculator(id: string): LandscapeAreaCalculator {
 
 export function sectionForCalcId(rawId: string): GemCalculatorSection {
   const id = normalizeCalcId(rawId) || rawId.trim() || 'calculator'
-  const known = knownCalculators[id]
-  if (known) return known(id)
+  const known = knownCalculators[id]?.()
+  if (known) return known
   return genericCalculator(id)
 }
 
@@ -73,7 +81,7 @@ export function calculatorsForIds(rawIds: string[]): GemCalculatorSection[] {
   return sections.map((section) => {
     if (section.kind !== 'fixtures') return section
     const sourceIsPresent = sections.some((item) => item.id === section.percentageFromCalculatorId)
-    if (sourceIsPresent) return section
+    if (sourceIsPresent || !section.percentageFromCalculatorId) return section
     return { ...section, percentageFromCalculatorId: landscape.id }
   })
 }
@@ -97,5 +105,23 @@ export function creditFromCalculatorIds(input: {
     methodologyTitle: 'Calculations & methodology',
     methodologyBody: methodology || FALLBACK_METHODOLOGY,
     calculators,
+  }
+}
+
+export function placeholderCredit(input: {
+  id: string
+  code: string
+  title: string
+  pointsLabel: string
+  methodologyBody?: string | null
+}): GemCredit {
+  return {
+    id: input.id,
+    code: input.code,
+    title: input.title,
+    pointsLabel: input.pointsLabel,
+    methodologyTitle: 'Calculations & methodology',
+    methodologyBody: input.methodologyBody?.trim() || FALLBACK_METHODOLOGY,
+    calculators: [],
   }
 }

@@ -1,7 +1,14 @@
 import { type RefObject } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { GemCalculatorPanel } from '@/features/gem-calculator/components/GemCalculatorPanel'
-import type { GemCalculatorSavePayload, GemCredit } from '@/features/gem-calculator/types'
+import {
+  GemCalculatorPanel,
+  type CalculatorLoadState,
+} from '@/features/gem-calculator/components/GemCalculatorPanel'
+import type {
+  GemCalculatorDraft,
+  GemCalculatorSavePayload,
+  GemCredit,
+} from '@/features/gem-calculator/types'
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from '@/shared/ui/dialog'
 
 type GemCalculatorModalProps = {
@@ -9,8 +16,22 @@ type GemCalculatorModalProps = {
   credit: GemCredit
   onClose: () => void
   onSave?: (payload: GemCalculatorSavePayload) => void
+  loadState?: CalculatorLoadState
+  onRetry?: () => void
   /** Focus returns here when the dialog closes. */
   returnFocusRef?: RefObject<HTMLElement | null>
+  closeOnSave?: boolean
+  onRequestClose?: () => void
+  onDraftChange?: (draft: GemCalculatorDraft) => void
+  fieldErrors?: Record<string, string>
+  busy?: boolean
+  canApply?: boolean
+  applying?: boolean
+  onApplyYes?: () => void
+  onApplyMaybe?: () => void
+  saveLabel?: string
+  allowRowEdits?: boolean
+  panelKey?: string | number
 }
 
 function isPortaledPopover(target: EventTarget | null) {
@@ -19,17 +40,34 @@ function isPortaledPopover(target: EventTarget | null) {
 
 /**
  * Calculator as an overlay on the page that opened it.
- * Esc, backdrop click, Dismiss, and Save all close it. Reset stays inside the panel.
+ * Esc, backdrop click, Dismiss, and Save all close it unless `closeOnSave` is
+ * false or `onRequestClose` holds the dialog open. Reset stays inside the panel.
  */
 export function GemCalculatorModal({
   open,
   credit,
   onClose,
   onSave,
+  loadState,
+  onRetry,
   returnFocusRef,
+  closeOnSave = true,
+  onRequestClose,
+  onDraftChange,
+  fieldErrors,
+  busy,
+  canApply,
+  applying,
+  onApplyYes,
+  onApplyMaybe,
+  saveLabel,
+  allowRowEdits,
+  panelKey,
 }: GemCalculatorModalProps) {
+  const requestClose = onRequestClose ?? onClose
+
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => !next && requestClose()}>
       <DialogPortal>
         <DialogOverlay data-testid="gem-calculator-overlay" />
         <DialogPrimitive.Content
@@ -56,11 +94,23 @@ export function GemCalculatorModal({
         >
           <DialogTitle className="sr-only">{credit.title}</DialogTitle>
           <GemCalculatorPanel
+            key={panelKey}
             credit={credit}
-            onDismiss={onClose}
+            loadState={loadState}
+            onRetry={onRetry}
+            onDismiss={requestClose}
+            onDraftChange={onDraftChange}
+            fieldErrors={fieldErrors}
+            busy={busy}
+            canApply={canApply}
+            applying={applying}
+            onApplyYes={onApplyYes}
+            onApplyMaybe={onApplyMaybe}
+            saveLabel={saveLabel}
+            allowRowEdits={allowRowEdits}
             onSave={(payload) => {
               onSave?.(payload)
-              onClose()
+              if (closeOnSave) onClose()
             }}
           />
         </DialogPrimitive.Content>

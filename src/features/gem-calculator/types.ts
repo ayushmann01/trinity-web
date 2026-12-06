@@ -7,11 +7,42 @@
  * response of the same types should not require a component rewrite.
  */
 
+export type InputSource = 'PROFILE' | 'USER' | 'IMPORT'
+
+export type CalculatorDataType =
+  | 'number'
+  | 'integer'
+  | 'boolean'
+  | 'text'
+  | 'select'
+  | 'multi_select'
+  | 'date'
+  | 'table'
+
+export type CalculatorResultStatus = 'OK' | 'MISSING_INPUTS' | 'NOT_APPLICABLE' | 'ERROR'
+
+export type AttemptApplyState = 'YES' | 'MAYBE'
+
 export type FieldAttribution = {
   /** Person who last set the value. */
   name: string
   /** Short display date, e.g. "12 Sep". */
   dateLabel: string
+}
+
+/** Server result for one calc. Optional on mock credits that still compute locally. */
+export type LiveCalculatorResult = {
+  status: CalculatorResultStatus
+  metricPercent: number | null
+  points: number | null
+  activeBandId: string | null
+  missingInputs: string[]
+  message: string | null
+  inputHash: string | null
+  appliedState: AttemptApplyState | null
+  appliedAt: string | null
+  stale: boolean
+  computedAt: string | null
 }
 
 export type BenchmarkMatch = {
@@ -51,6 +82,9 @@ export type CalculatorField = {
    * other fields are collected but do not affect the percentage.
    */
   role: 'siteArea' | 'landscapeArea' | 'other'
+  dataType?: string
+  unit?: string | null
+  source?: InputSource | null
 }
 
 export type ResultPanelConfig = {
@@ -62,12 +96,21 @@ export type ResultPanelConfig = {
   notice?: CalculatorNotice
   /** Compact layout: no helper, chips align to the end, notice spans the panel. */
   compact?: boolean
+  /** Server metric in percent. When set, the panel should not recompute locally. */
+  metricPercent?: number | null
+  /** Server band. When set, chip highlight uses this instead of matching locally. */
+  activeBandId?: string | null
+  /** Shown when the displayed result is a preview of unsaved values. */
+  statusLabel?: string
 }
 
 export type FixtureColumn = {
   id: string
   label: string
   info?: string
+  dataType?: string
+  unit?: string | null
+  source?: InputSource | null
 }
 
 export type FixtureCell = {
@@ -82,9 +125,17 @@ export type FixtureRow = {
   code: string
   title: string
   cells: Record<string, FixtureCell>
+  rowIndex?: number
 }
 
-export type LandscapeAreaCalculator = {
+type CalculatorSectionMeta = {
+  dependsOn?: string[]
+  /** True for chained calcs whose values come from an upstream calc. */
+  readOnly?: boolean
+  liveResult?: LiveCalculatorResult | null
+}
+
+export type LandscapeAreaCalculator = CalculatorSectionMeta & {
   kind: 'landscape-area'
   id: string
   title: string
@@ -93,7 +144,7 @@ export type LandscapeAreaCalculator = {
   fields: CalculatorField[]
 }
 
-export type FixturesCalculator = {
+export type FixturesCalculator = CalculatorSectionMeta & {
   kind: 'fixtures'
   id: string
   title: string
@@ -131,7 +182,20 @@ export type GemCalculatorValues = {
   rows: Record<string, FixtureRowValues>
 }
 
+export type RemovedCalculatorRow = {
+  calcId: string
+  rowIndex: number
+}
+
+export type GemCalculatorDraft = {
+  values: GemCalculatorValues
+  removedRows: RemovedCalculatorRow[]
+  credit: GemCredit
+  dirty: boolean
+}
+
 export type GemCalculatorSavePayload = {
   creditId: string
   values: GemCalculatorValues
+  removedRows?: RemovedCalculatorRow[]
 }
