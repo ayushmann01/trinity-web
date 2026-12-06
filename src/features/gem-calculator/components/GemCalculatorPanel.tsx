@@ -158,8 +158,11 @@ export function GemCalculatorPanel({
           <CalculatorFooter
             onReset={() => setValues(startingValues)}
             onDismiss={() => {
+              if (onDismiss) {
+                onDismiss()
+                return
+              }
               setDismissed(true)
-              onDismiss?.()
             }}
             onSave={() => onSave?.({ creditId: credit.id, values })}
           />

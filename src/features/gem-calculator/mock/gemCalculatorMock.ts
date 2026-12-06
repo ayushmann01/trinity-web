@@ -1,5 +1,6 @@
 import type {
   BenchmarkChip,
+  FixturesCalculator,
   GemCredit,
   LandscapeAreaCalculator,
 } from '@/features/gem-calculator/types'
@@ -81,7 +82,7 @@ const siteAttribution = { name: 'Abdus Samad', dateLabel: '12 Sep' }
 const howLandscapeWorks =
   'Landscape area percentage is the sum of the landscape area inputs divided by total site area. The highlighted benchmark is the highest point tier that percentage meets.'
 
-function landscapeCalculator(id: string): LandscapeAreaCalculator {
+export function landscapeAreaCalculator(id: string): LandscapeAreaCalculator {
   return {
     kind: 'landscape-area',
     id,
@@ -129,6 +130,79 @@ function landscapeCalculator(id: string): LandscapeAreaCalculator {
   }
 }
 
+export function rainwaterFixturesCalculator(
+  id: string,
+  percentageFromCalculatorId: string,
+): FixturesCalculator {
+  return {
+    kind: 'fixtures',
+    id,
+    title: 'Rainwater Storage & Harvesting Calculator',
+    howItWorks:
+      'This card shows the same landscape area percentage as the first landscape calculator, scored against the rainwater benchmark tiers. Fixture rows are saved with the calculator and do not change the percentage.',
+    percentageFromCalculatorId,
+    result: {
+      label: 'Landscape Area Percentage',
+      benchmarkTitle: 'Benchmark (For Residential Category)',
+      benchmarks: rainwaterBenchmarks,
+      compact: true,
+      notice: {
+        tone: 'muted',
+        message: 'Solar hot water savings are not deducted.',
+      },
+    },
+    columns: [
+      {
+        id: 'spaceArea',
+        label: 'Space Area',
+        info: 'Floor area of the space.',
+      },
+      {
+        id: 'wattPerFixture',
+        label: 'Watt per Fixture',
+        info: 'Rated wattage of one fixture.',
+      },
+      {
+        id: 'fixtureCount',
+        label: 'No. of fixtures',
+        info: 'How many fixtures are in the space.',
+      },
+    ],
+    rows: [
+      {
+        id: 'sp-01',
+        code: 'SP_01',
+        title: 'Room1',
+        cells: {
+          spaceArea: { value: '500', disabled: true, attribution: siteAttribution },
+          wattPerFixture: { value: '' },
+          fixtureCount: { value: '' },
+        },
+      },
+      {
+        id: 'sp-02',
+        code: 'SP_02',
+        title: 'Room2',
+        cells: {
+          spaceArea: { value: '' },
+          wattPerFixture: { value: '' },
+          fixtureCount: { value: '' },
+        },
+      },
+      {
+        id: 'sp-03',
+        code: 'SP_03',
+        title: 'Room3',
+        cells: {
+          spaceArea: { value: '500', disabled: true },
+          wattPerFixture: { value: '' },
+          fixtureCount: { value: '' },
+        },
+      },
+    ],
+  }
+}
+
 export const gemLandscapeWaterCredit: GemCredit = {
   id: 'gem-p6-landscape-water',
   code: 'P6',
@@ -138,75 +212,9 @@ export const gemLandscapeWaterCredit: GemCredit = {
   methodologyBody:
     'Plant native / adaptive / drought-tolerant species to reduce landscape water demand. Potted plants cannot be considered. The plant list must be approved by the landscape architect or project architect.',
   calculators: [
-    landscapeCalculator('landscape-1'),
-    landscapeCalculator('landscape-2'),
-    {
-      kind: 'fixtures',
-      id: 'rainwater',
-      title: 'Rainwater Storage & Harvesting Calculator',
-      howItWorks:
-        'This card shows the same landscape area percentage as the first landscape calculator, scored against the rainwater benchmark tiers. Fixture rows are saved with the calculator and do not change the percentage.',
-      percentageFromCalculatorId: 'landscape-1',
-      result: {
-        label: 'Landscape Area Percentage',
-        benchmarkTitle: 'Benchmark (For Residential Category)',
-        benchmarks: rainwaterBenchmarks,
-        compact: true,
-        notice: {
-          tone: 'muted',
-          message: 'Solar hot water savings are not deducted.',
-        },
-      },
-      columns: [
-        {
-          id: 'spaceArea',
-          label: 'Space Area',
-          info: 'Floor area of the space.',
-        },
-        {
-          id: 'wattPerFixture',
-          label: 'Watt per Fixture',
-          info: 'Rated wattage of one fixture.',
-        },
-        {
-          id: 'fixtureCount',
-          label: 'No. of fixtures',
-          info: 'How many fixtures are in the space.',
-        },
-      ],
-      rows: [
-        {
-          id: 'sp-01',
-          code: 'SP_01',
-          title: 'Room1',
-          cells: {
-            spaceArea: { value: '500', disabled: true, attribution: siteAttribution },
-            wattPerFixture: { value: '' },
-            fixtureCount: { value: '' },
-          },
-        },
-        {
-          id: 'sp-02',
-          code: 'SP_02',
-          title: 'Room2',
-          cells: {
-            spaceArea: { value: '' },
-            wattPerFixture: { value: '' },
-            fixtureCount: { value: '' },
-          },
-        },
-        {
-          id: 'sp-03',
-          code: 'SP_03',
-          title: 'Room3',
-          cells: {
-            spaceArea: { value: '500', disabled: true },
-            wattPerFixture: { value: '' },
-            fixtureCount: { value: '' },
-          },
-        },
-      ],
-    },
+    landscapeAreaCalculator('landscape-1'),
+    landscapeAreaCalculator('landscape-2'),
+    rainwaterFixturesCalculator('rainwater', 'landscape-1'),
   ],
 }
 
