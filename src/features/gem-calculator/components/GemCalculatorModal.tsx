@@ -35,7 +35,12 @@ export function GemCalculatorModal({
         <DialogPrimitive.Content
           data-testid="gem-calculator-modal"
           aria-describedby={undefined}
-          className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[calc(100%-2rem)] max-w-[640px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[10px] border-0 bg-[#444444] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.28)] outline-none"
+          className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[calc(100%-2rem)] max-w-[640px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white p-0 shadow-lg outline-none"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            const content = event.currentTarget
+            if (content instanceof HTMLElement) content.focus()
+          }}
           onInteractOutside={(event) => {
             if (isPortaledPopover(event.target)) event.preventDefault()
           }}
