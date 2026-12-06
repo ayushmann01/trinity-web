@@ -182,7 +182,20 @@ export type GemCalculatorValues = {
   rows: Record<string, FixtureRowValues>
 }
 
+export type RemovedCalculatorRow = {
+  calcId: string
+  rowIndex: number
+}
+
+export type GemCalculatorDraft = {
+  values: GemCalculatorValues
+  removedRows: RemovedCalculatorRow[]
+  credit: GemCredit
+  dirty: boolean
+}
+
 export type GemCalculatorSavePayload = {
   creditId: string
   values: GemCalculatorValues
+  removedRows?: RemovedCalculatorRow[]
 }

@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { useAppDispatch, useAppSelector } from '@/shared/hooks/redux'
 import { persistProjectDraft } from '@/features/projects/state/projectDraftSlice'
+import { useGetCalculatorStatusQuery } from '@/features/gem-calculator/api/gemCalculatorApi'
+import { calculatorBadgesByCriteriaId } from '@/features/gem-calculator/lib/calculatorBadge'
 import { cloneScorecard, emptyProjectScorecard } from '@/features/projects/schemas/projectScorecard'
 import { emptyProjectCertification } from '@/features/projects/schemas/projectCertification'
 import { useListCertificationsQuery } from '@/features/projects/api/projectsApi'
@@ -27,6 +29,7 @@ import {
   isMandatoryLeaf,
   isPathAllowed,
 } from '@/features/scorecard/lib/criteriaTree'
+import { normalizeCriteriaPayload } from '@/features/scorecard/lib/flattenCriteria'
 import {
   criteriaCatalogQueryArgs,
   resolveCriteriaRows,
@@ -87,6 +90,14 @@ export function ProjectScorecardStep({
   )
   const activeQuery = projectId ? projectQuery : catalogQuery
   const apiPayload = criteriaOverride ?? activeQuery.data
+  const { data: calculatorStatuses } = useGetCalculatorStatusQuery(
+    { projectId: String(projectId) },
+    { skip: !projectId },
+  )
+  const calculatorBadges = useMemo(
+    () => calculatorBadgesByCriteriaId(calculatorStatuses),
+    [calculatorStatuses],
+  )
   const hasCriteriaRequest =
     criteriaOverride != null ? false : Boolean(projectId) || Boolean(catalogArgs)
   const isLoading = hasCriteriaRequest ? activeQuery.isLoading : false
@@ -247,6 +258,14 @@ export function ProjectScorecardStep({
     setSelectedByCatalog({ key: rootKey, id })
   }
 
+  const handleCalculatorApplied = (scorecard: ProjectCriteriaResponse) => {
+    const next = normalizeCriteriaPayload(scorecard)
+    persistScorecard({
+      attemptedIds: next.attemptedIds,
+      maybeIds: next.maybeIds,
+    })
+  }
+
   const handleSave = () => {
     onSaveDraft(persistScorecard())
   }
@@ -292,6 +311,8 @@ export function ProjectScorecardStep({
                 onNoteChange={(value) => handleNoteChange(selected.id, value)}
                 onToggleNote={() => handleToggleNote(selected.id)}
                 projectId={projectId || undefined}
+                calculatorBadges={calculatorBadges}
+                onCalculatorApplied={handleCalculatorApplied}
               />
             ) : null}
           </div>
@@ -311,6 +332,8 @@ export function ProjectScorecardStep({
                 isInactive={isInactive}
                 selectedId={selected?.id ?? null}
                 projectId={projectId || undefined}
+                calculatorBadges={calculatorBadges}
+                onCalculatorApplied={handleCalculatorApplied}
               />
             )}
           </div>

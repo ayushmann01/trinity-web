@@ -5,7 +5,9 @@ import { AttemptToggle, ScoreBoxes } from '@/features/scorecard/components/Attem
 import { GemCalculatorModal } from '@/features/gem-calculator/components/GemCalculatorModal'
 import { LiveGemCalculatorModal } from '@/features/gem-calculator/components/LiveGemCalculatorModal'
 import { creditFromCalculatorIds } from '@/features/gem-calculator/mock/calculatorCatalog'
+import type { CalculatorBadge } from '@/features/gem-calculator/lib/calculatorBadge'
 import type { GemCalculatorSavePayload, GemCredit } from '@/features/gem-calculator/types'
+import type { CriteriaNode, ProjectCriteriaResponse } from '@/features/scorecard/types'
 import {
   aimText,
   calculatorIdsOf,
@@ -27,7 +29,6 @@ import {
 import { cn } from '@/shared/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 import { Textarea } from '@/shared/ui/textarea'
-import type { CriteriaNode } from '@/features/scorecard/types'
 
 type ScorecardTreeProps = {
   criteria: CriteriaNode[]
@@ -40,6 +41,8 @@ type ScorecardTreeProps = {
   selectedId: number | null
   projectId?: string
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
+  onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
+  calculatorBadges?: Record<number, CalculatorBadge>
 }
 
 /** Right panel: the selected top-level criterion and its descendants only. */
@@ -107,6 +110,8 @@ function CriterionSection({
           onNoteChange={(value) => props.onNoteChange(node.id, value)}
           onToggleNote={() => props.onToggleNote(node.id)}
           onCalculatorSave={props.onCalculatorSave}
+          onCalculatorApplied={props.onCalculatorApplied}
+          calculatorBadges={props.calculatorBadges}
           projectId={props.projectId}
         />
       )}
@@ -168,6 +173,8 @@ function NestedCriterion({
         onNoteChange={(value) => props.onNoteChange(node.id, value)}
         onToggleNote={() => props.onToggleNote(node.id)}
         onCalculatorSave={props.onCalculatorSave}
+        onCalculatorApplied={props.onCalculatorApplied}
+        calculatorBadges={props.calculatorBadges}
         projectId={props.projectId}
       />
       {checklist ? (
@@ -308,10 +315,14 @@ function CriterionCalculatorButton({
   node,
   projectId,
   onSave,
+  onApplied,
+  badge,
 }: {
   node: CriteriaNode
   projectId?: string
   onSave?: (payload: GemCalculatorSavePayload) => void
+  onApplied?: (scorecard: ProjectCriteriaResponse) => void
+  badge?: CalculatorBadge
 }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
@@ -327,10 +338,20 @@ function CriterionCalculatorButton({
 
   return (
     <>
-      <ActionLink ref={buttonRef} testId={`calculator-${node.id}`} onClick={() => setOpen(true)}>
-        <Calculator className="h-3 w-3" />
-        Calculator
-      </ActionLink>
+      <span className="inline-flex items-center gap-1.5">
+        <ActionLink ref={buttonRef} testId={`calculator-${node.id}`} onClick={() => setOpen(true)}>
+          <Calculator className="h-3 w-3" />
+          Calculator
+        </ActionLink>
+        {badge ? (
+          <span
+            data-testid={`calculator-badge-${node.id}`}
+            className="text-[10px] font-medium text-neutral-400"
+          >
+            {badge.label}
+          </span>
+        ) : null}
+      </span>
       {live && projectId ? (
         <LiveGemCalculatorModal
           open={open}
@@ -345,6 +366,7 @@ function CriterionCalculatorButton({
           returnFocusRef={buttonRef}
           onClose={close}
           onSave={onSavePayload}
+          onApplied={onApplied}
         />
       ) : credit ? (
         <GemCalculatorModal
@@ -364,6 +386,8 @@ function ActionLinks({
   noteOpen,
   onToggleNote,
   onCalculatorSave,
+  onCalculatorApplied,
+  calculatorBadges,
   projectId,
   clusterNotes = false,
 }: {
@@ -371,6 +395,8 @@ function ActionLinks({
   noteOpen: boolean
   onToggleNote: () => void
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
+  onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
+  calculatorBadges?: Record<number, CalculatorBadge>
   projectId?: string
   clusterNotes?: boolean
 }) {
@@ -411,7 +437,13 @@ function ActionLinks({
         </Popover>
       ) : null}
       {hasCalculator ? (
-        <CriterionCalculatorButton node={node} projectId={projectId} onSave={onCalculatorSave} />
+        <CriterionCalculatorButton
+          node={node}
+          projectId={projectId}
+          onSave={onCalculatorSave}
+          onApplied={onCalculatorApplied}
+          badge={calculatorBadges?.[node.id]}
+        />
       ) : null}
     </>
   )
@@ -460,6 +492,8 @@ function ActionRow({
   onNoteChange,
   onToggleNote,
   onCalculatorSave,
+  onCalculatorApplied,
+  calculatorBadges,
   projectId,
 }: {
   node: CriteriaNode
@@ -468,6 +502,8 @@ function ActionRow({
   onNoteChange: (value: string) => void
   onToggleNote: () => void
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
+  onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
+  calculatorBadges?: Record<number, CalculatorBadge>
   projectId?: string
 }) {
   return (
@@ -477,6 +513,8 @@ function ActionRow({
         noteOpen={noteOpen}
         onToggleNote={onToggleNote}
         onCalculatorSave={onCalculatorSave}
+        onCalculatorApplied={onCalculatorApplied}
+        calculatorBadges={calculatorBadges}
         projectId={projectId}
       />
       {noteOpen ? <NoteEditor node={node} note={note} onNoteChange={onNoteChange} /> : null}
@@ -564,6 +602,8 @@ export function SelectedCriterionHeader({
   onNoteChange,
   onToggleNote,
   onCalculatorSave,
+  onCalculatorApplied,
+  calculatorBadges,
   projectId,
 }: {
   node: CriteriaNode
@@ -572,6 +612,8 @@ export function SelectedCriterionHeader({
   onNoteChange: (value: string) => void
   onToggleNote: () => void
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
+  onCalculatorApplied?: (scorecard: ProjectCriteriaResponse) => void
+  calculatorBadges?: Record<number, CalculatorBadge>
   projectId?: string
 }) {
   const code = chipCode(node.criteria_id) || displayCode(node.criteria_id, 0)
@@ -595,6 +637,8 @@ export function SelectedCriterionHeader({
             noteOpen={noteOpen}
             onToggleNote={onToggleNote}
             onCalculatorSave={onCalculatorSave}
+            onCalculatorApplied={onCalculatorApplied}
+            calculatorBadges={calculatorBadges}
             projectId={projectId}
             clusterNotes
           />

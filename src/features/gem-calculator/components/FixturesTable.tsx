@@ -15,6 +15,9 @@ type FixturesTableProps = {
   values: Record<string, FixtureRowValues>
   onTitleChange: (rowId: string, title: string) => void
   onCellChange: (rowId: string, columnId: string, value: string) => void
+  onAddRow?: () => void
+  onRemoveRow?: (rowId: string) => void
+  locked?: boolean
 }
 
 export function FixturesTable({
@@ -23,13 +26,18 @@ export function FixturesTable({
   values,
   onTitleChange,
   onCellChange,
+  onAddRow,
+  onRemoveRow,
+  locked = false,
 }: FixturesTableProps) {
   return (
     <div className="mt-2.5 overflow-x-auto">
       <div
         className="grid items-start gap-x-2.5 gap-y-2.5"
         style={{
-          gridTemplateColumns: `52px minmax(0,1.05fr) repeat(${columns.length}, minmax(0,1fr))`,
+          gridTemplateColumns: `52px minmax(0,1.05fr) repeat(${columns.length}, minmax(0,1fr))${
+            onRemoveRow ? ' 44px' : ''
+          }`,
         }}
       >
         <div className="pb-1 text-[12px] font-semibold text-[#364052]">ID</div>
@@ -42,6 +50,7 @@ export function FixturesTable({
             {column.info ? <ColumnInfo label={column.label} info={column.info} /> : null}
           </div>
         ))}
+        {onRemoveRow ? <div className="pb-1" /> : null}
 
         {rows.map((row) => {
           const rowValues = values[row.id]
@@ -52,12 +61,25 @@ export function FixturesTable({
               columns={columns}
               title={rowValues?.title ?? row.title}
               cells={rowValues?.cells ?? {}}
+              locked={locked}
               onTitleChange={(title) => onTitleChange(row.id, title)}
               onCellChange={(columnId, value) => onCellChange(row.id, columnId, value)}
+              onRemove={onRemoveRow ? () => onRemoveRow(row.id) : undefined}
             />
           )
         })}
       </div>
+      {onAddRow ? (
+        <button
+          type="button"
+          data-testid="fixture-add-row"
+          disabled={locked}
+          onClick={onAddRow}
+          className="mt-2.5 text-[12px] font-medium text-[#3662e3] hover:text-[#2d56d0] disabled:opacity-50"
+        >
+          Add row
+        </button>
+      ) : null}
     </div>
   )
 }
@@ -67,15 +89,19 @@ function FixtureRowLine({
   columns,
   title,
   cells,
+  locked,
   onTitleChange,
   onCellChange,
+  onRemove,
 }: {
   row: FixtureRow
   columns: FixtureColumn[]
   title: string
   cells: Record<string, string>
+  locked: boolean
   onTitleChange: (title: string) => void
   onCellChange: (columnId: string, value: string) => void
+  onRemove?: () => void
 }) {
   return (
     <>
@@ -85,6 +111,7 @@ function FixtureRowLine({
       <CellInput
         id={`${row.id}-title`}
         value={title}
+        disabled={locked}
         testId={`fixture-${row.id}-title`}
         onChange={onTitleChange}
       />
@@ -95,7 +122,7 @@ function FixtureRowLine({
             key={column.id}
             id={`${row.id}-${column.id}`}
             value={cells[column.id] ?? ''}
-            disabled={spec?.disabled}
+            disabled={locked || spec?.disabled}
             attribution={spec?.attribution}
             numeric
             testId={`fixture-${row.id}-${column.id}`}
@@ -103,6 +130,17 @@ function FixtureRowLine({
           />
         )
       })}
+      {onRemove ? (
+        <button
+          type="button"
+          data-testid={`fixture-${row.id}-remove`}
+          disabled={locked}
+          onClick={onRemove}
+          className="h-[30px] text-[11px] font-medium text-neutral-500 hover:text-neutral-800 disabled:opacity-50"
+        >
+          Remove
+        </button>
+      ) : null}
     </>
   )
 }

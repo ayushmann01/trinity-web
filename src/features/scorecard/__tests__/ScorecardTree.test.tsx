@@ -44,6 +44,7 @@ function renderPanel(
     onNoteChange?: (id: number, note: string) => void
     onToggleNote?: (id: number) => void
     onCalculatorSave?: (payload: { creditId: string }) => void
+    calculatorBadges?: Record<number, { kind: 'applied'; label: string }>
   } = {},
 ) {
   const notes = options.notes ?? {}
@@ -59,6 +60,7 @@ function renderPanel(
         onNoteChange={(value) => onNoteChange(root.id, value)}
         onToggleNote={() => onToggleNote(root.id)}
         onCalculatorSave={options.onCalculatorSave}
+        calculatorBadges={options.calculatorBadges}
       />
       <ScorecardTree
         criteria={[root]}
@@ -70,6 +72,7 @@ function renderPanel(
         isInactive={() => false}
         selectedId={root.id}
         onCalculatorSave={options.onCalculatorSave}
+        calculatorBadges={options.calculatorBadges}
       />
     </>,
   )
@@ -100,6 +103,20 @@ describe('ScorecardTree detail actions', () => {
       }),
     )
     expect(screen.queryByTestId('calculator-1')).not.toBeInTheDocument()
+  })
+
+  it('shows calculator status badges from GET /calculators/status', () => {
+    renderPanel(
+      node({
+        id: 1,
+        title: 'Landscape area',
+        criteria_id: 'P6',
+        calculator_id: ['C-P06-01'],
+        children: [node({ id: 11, parent_id: 1, criteria_id: 'P6', title: 'Aim' })],
+      }),
+      { calculatorBadges: { 1: { kind: 'applied', label: 'Applied' } } },
+    )
+    expect(screen.getByTestId('calculator-badge-1')).toHaveTextContent('Applied')
   })
 
   it('shows References only when references is a non-empty value', () => {

@@ -10,6 +10,7 @@ import type {
   GemCalculatorValues,
   GemCredit,
   LandscapeAreaCalculator,
+  RemovedCalculatorRow,
 } from '@/features/gem-calculator/types'
 
 function parseInputValue(raw: string, dataType: string | undefined): CalculatorJsonValue {
@@ -47,10 +48,7 @@ function pushValue(
   })
 }
 
-export type RemovedCalculatorRow = {
-  calcId: string
-  rowIndex: number
-}
+export type { RemovedCalculatorRow }
 
 export function toInputPayload(
   credit: GemCredit,

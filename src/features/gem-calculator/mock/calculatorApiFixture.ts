@@ -132,6 +132,23 @@ export const landscapeCalculatorCreditComputed: CalculatorCreditDto = {
   calculators: [{ ...landscapeCalculator, result: landscapeOkResult }],
 }
 
+/** Stored result with points so Apply YES/MAYBE is available. */
+export const landscapeCalculatorCreditReady: CalculatorCreditDto = {
+  criterion: landscapeCriterion,
+  calculators: [
+    {
+      ...landscapeCalculator,
+      result: {
+        ...landscapeOkResult,
+        points: 1,
+        metric: { key: 'landscape_pct', value: 10, unit: 'pct' },
+        outputs: { landscape_pct: 0.1 },
+        active_band_id: 'b1',
+      },
+    },
+  ],
+}
+
 /** GET for C-P23-03 LPD — repeating variables become table columns. Titles fall back to SP_01. */
 export const fixturesCalculatorCredit: CalculatorCreditDto = {
   criterion: {

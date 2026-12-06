@@ -5,6 +5,7 @@ import { GemCalculatorPanel } from '@/features/gem-calculator/components/GemCalc
 import { mapCalculatorResponse } from '@/features/gem-calculator/lib/mapCalculatorResponse'
 import {
   chainedCalculatorCredit,
+  fixturesCalculatorCredit,
   landscapeCalculatorCreditComputed,
 } from '@/features/gem-calculator/mock/calculatorApiFixture'
 import { gemLandscapeWaterCredit } from '@/features/gem-calculator/mock/gemCalculatorMock'
@@ -174,5 +175,26 @@ describe('GemCalculatorPanel', () => {
     expect(screen.getByTestId('gem-calculator-empty')).toHaveTextContent(
       'No calculators for this criterion.',
     )
+  })
+
+  it('adds and removes repeating rows when row edits are allowed', async () => {
+    const user = userEvent.setup()
+    const credit = mapCalculatorResponse(fixturesCalculatorCredit)
+    if (!credit) throw new Error('expected credit')
+    render(<GemCalculatorPanel credit={credit} allowRowEdits />)
+
+    expect(screen.getByText('SP_01')).toBeInTheDocument()
+    expect(screen.getByText('SP_02')).toBeInTheDocument()
+    await user.click(screen.getByTestId('fixture-add-row'))
+    expect(screen.getByText('SP_03')).toBeInTheDocument()
+    await user.click(screen.getByTestId('fixture-C-P23-03-row-0-remove'))
+    expect(screen.queryByText('SP_01')).not.toBeInTheDocument()
+    expect(screen.getByText('SP_02')).toBeInTheDocument()
+  })
+
+  it('does not show Apply buttons unless canApply is set', () => {
+    renderPanel()
+    expect(screen.queryByTestId('gem-apply-yes')).not.toBeInTheDocument()
+    expect(screen.getByTestId('gem-save')).toBeInTheDocument()
   })
 })
