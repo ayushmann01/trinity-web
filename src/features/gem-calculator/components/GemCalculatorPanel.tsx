@@ -16,14 +16,12 @@ import type {
 
 type GemCalculatorPanelProps = {
   credit: GemCredit
-  screenTitle?: string
   onDismiss?: () => void
   onSave?: (payload: GemCalculatorSavePayload) => void
 }
 
 export function GemCalculatorPanel({
   credit,
-  screenTitle = 'GEM Calculator',
   onDismiss,
   onSave,
 }: GemCalculatorPanelProps) {
@@ -94,14 +92,11 @@ export function GemCalculatorPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-white" data-testid="gem-calculator">
-      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-neutral-200 px-4 py-3">
-        <div className="min-w-0">
-          <h1 className="text-[12px] font-medium text-neutral-400">{screenTitle}</h1>
-          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
-            <span className="text-[15px] font-semibold text-neutral-900">{credit.code}</span>
-            <h2 className="text-[15px] font-semibold text-neutral-900">{credit.title}</h2>
-            <span className="text-[13px] text-neutral-400">• {credit.pointsLabel}</span>
-          </div>
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-200 px-4 py-2.5">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span className="text-[15px] font-semibold text-neutral-900">{credit.code}</span>
+          <h2 className="text-[15px] font-semibold text-neutral-900">{credit.title}</h2>
+          <span className="text-[13px] text-neutral-400">• {credit.pointsLabel}</span>
         </div>
         <button
           type="button"
@@ -111,7 +106,7 @@ export function GemCalculatorPanel({
             if (onDismiss) onDismiss()
             else setDismissed(true)
           }}
-          className="-mr-1 -mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-neutral-400 outline-none hover:bg-neutral-100 hover:text-neutral-700 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-neutral-400 outline-none hover:bg-neutral-100 hover:text-neutral-700 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <X className="h-4 w-4" aria-hidden />
         </button>

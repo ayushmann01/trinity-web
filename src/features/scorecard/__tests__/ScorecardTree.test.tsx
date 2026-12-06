@@ -581,10 +581,11 @@ describe('ScorecardTree detail actions', () => {
     expect(screen.getByTestId('selected-criterion-header')).toBeInTheDocument()
     expect(screen.getByTestId('gem-calculator-overlay')).toHaveClass('bg-black/40')
     expect(dialog).toHaveClass('max-h-[90vh]')
+    expect(screen.queryByRole('heading', { name: 'GEM Calculator' })).not.toBeInTheDocument()
+    expect(screen.queryByText('GEM Calculator')).not.toBeInTheDocument()
     const body = screen.getByTestId('gem-calculator-body')
     expect(body).toHaveClass('overflow-y-auto')
     expect(body).not.toContainElement(screen.getByTestId('gem-save'))
-    expect(body).not.toContainElement(screen.getByRole('heading', { name: 'GEM Calculator' }))
     expect(document.body).toHaveAttribute('data-scroll-locked')
 
     screen.getByTestId('gem-save').focus()

@@ -217,5 +217,3 @@ export const gemLandscapeWaterCredit: GemCredit = {
     rainwaterFixturesCalculator('rainwater', 'landscape-1'),
   ],
 }
-
-export const gemCalculatorScreenTitle = 'GEM Calculator'

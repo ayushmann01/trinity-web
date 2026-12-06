@@ -12,7 +12,8 @@ describe('GemCalculatorPanel', () => {
   it('renders the credit, both landscape cards, and the fixtures table from the mock', () => {
     renderPanel()
 
-    expect(screen.getByRole('heading', { name: 'GEM Calculator' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'GEM Calculator' })).not.toBeInTheDocument()
+    expect(screen.queryByText('GEM Calculator')).not.toBeInTheDocument()
     expect(
       screen.getByRole('heading', { name: 'Landscape Area Water Consumption' }),
     ).toBeInTheDocument()
