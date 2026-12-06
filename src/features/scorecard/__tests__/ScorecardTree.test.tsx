@@ -43,6 +43,7 @@ function renderPanel(
     expandedNotes?: Set<number>
     onNoteChange?: (id: number, note: string) => void
     onToggleNote?: (id: number) => void
+    onCalculatorSave?: (payload: { creditId: string }) => void
   } = {},
 ) {
   const notes = options.notes ?? {}
@@ -57,6 +58,7 @@ function renderPanel(
         noteOpen={expandedNotes.has(root.id)}
         onNoteChange={(value) => onNoteChange(root.id, value)}
         onToggleNote={() => onToggleNote(root.id)}
+        onCalculatorSave={options.onCalculatorSave}
       />
       <ScorecardTree
         criteria={[root]}
@@ -67,6 +69,7 @@ function renderPanel(
         onToggleNote={onToggleNote}
         isInactive={() => false}
         selectedId={root.id}
+        onCalculatorSave={options.onCalculatorSave}
       />
     </>,
   )
@@ -91,7 +94,9 @@ describe('ScorecardTree detail actions', () => {
         title: 'Government Approved Plans',
         criteria_id: 'P1',
         calculator_id: ['', ' '],
-        children: [node({ id: 11, parent_id: 1, criteria_id: 'P1', title: 'Aim', mandatory: true })],
+        children: [
+          node({ id: 11, parent_id: 1, criteria_id: 'P1', title: 'Aim', mandatory: true }),
+        ],
       }),
     )
     expect(screen.queryByTestId('calculator-1')).not.toBeInTheDocument()
@@ -125,7 +130,9 @@ describe('ScorecardTree detail actions', () => {
         title: 'Government Approved Plans',
         criteria_id: 'P1',
         references: '',
-        children: [node({ id: 11, parent_id: 1, criteria_id: 'P1', title: 'Aim', mandatory: true })],
+        children: [
+          node({ id: 11, parent_id: 1, criteria_id: 'P1', title: 'Aim', mandatory: true }),
+        ],
       }),
     )
     expect(screen.queryByTestId('references-1')).not.toBeInTheDocument()
@@ -205,7 +212,9 @@ describe('ScorecardTree detail actions', () => {
     expect(screen.getByTestId('criterion-11')).toHaveTextContent(
       'Use irrigation best practices to reduce the landscape water demand.',
     )
-    expect(within(screen.getByTestId('criterion-11')).getByTestId('notes-toggle-11')).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('criterion-11')).getByTestId('notes-toggle-11'),
+    ).toBeInTheDocument()
   })
 
   it('still shows root References and Calculator on the panel title when those exist', () => {
@@ -216,7 +225,9 @@ describe('ScorecardTree detail actions', () => {
         criteria_id: 'P1',
         calculator_id: ['C-P01-01'],
         references: 'https://www.grihaindia.org',
-        children: [node({ id: 11, parent_id: 1, criteria_id: 'P1', title: 'Aim', mandatory: true })],
+        children: [
+          node({ id: 11, parent_id: 1, criteria_id: 'P1', title: 'Aim', mandatory: true }),
+        ],
       }),
     )
 
@@ -224,8 +235,12 @@ describe('ScorecardTree detail actions', () => {
     expect(within(header).getByTestId('references-1')).toBeInTheDocument()
     expect(within(header).getByTestId('calculator-1')).toBeInTheDocument()
     expect(within(header).getByTestId('notes-toggle-1')).toBeInTheDocument()
-    expect(within(screen.getByTestId('scorecard-tree')).queryByTestId('references-1')).not.toBeInTheDocument()
-    expect(within(screen.getByTestId('scorecard-tree')).queryByTestId('calculator-1')).not.toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('scorecard-tree')).queryByTestId('references-1'),
+    ).not.toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('scorecard-tree')).queryByTestId('calculator-1'),
+    ).not.toBeInTheDocument()
   })
 
   it('renders aim copy under the panel title only when the root has a description', () => {
@@ -239,7 +254,11 @@ describe('ScorecardTree detail actions', () => {
       }),
     )
 
-    expect(within(screen.getByTestId('selected-criterion-header')).getByText(/Aim: Cut landscape water demand/)).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('selected-criterion-header')).getByText(
+        /Aim: Cut landscape water demand/,
+      ),
+    ).toBeInTheDocument()
   })
 
   it('opens the selected root note from the panel title', async () => {
@@ -279,7 +298,9 @@ describe('ScorecardTree detail actions', () => {
     )
 
     expect(screen.getByTestId('note-1')).toHaveValue('Need a drip layout')
-    expect(within(screen.getByTestId('selected-criterion-header')).getByTestId('note-1')).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('selected-criterion-header')).getByTestId('note-1'),
+    ).toBeInTheDocument()
   })
 
   it('hides maybe/yes/target chips on min_selections children even when the parent is NODE', () => {
@@ -293,7 +314,8 @@ describe('ScorecardTree detail actions', () => {
           node({
             id: 16105,
             parent_id: 16100,
-            title: 'Use water efficient irrigation systems such as: (1 point for any three strategies)',
+            title:
+              'Use water efficient irrigation systems such as: (1 point for any three strategies)',
             criteria_id: 'P12',
             criteria_state: 'NODE',
             rules: { min_selections: 3, max_selections: 4 },
@@ -319,8 +341,12 @@ describe('ScorecardTree detail actions', () => {
       }),
     )
 
-    expect(within(screen.getByTestId('criterion-16105')).getByLabelText('0 maybe, 1 yes, 1 max')).toBeInTheDocument()
-    expect(within(screen.getByTestId('criterion-16106')).queryByLabelText(/maybe.*yes.*max/)).not.toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('criterion-16105')).getByLabelText('0 maybe, 1 yes, 1 max'),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('criterion-16106')).queryByLabelText(/maybe.*yes.*max/),
+    ).not.toBeInTheDocument()
   })
 
   it('hides maybe/yes/target chips on count-based selection children but keeps the parent chips', () => {
@@ -334,7 +360,8 @@ describe('ScorecardTree detail actions', () => {
           node({
             id: 16105,
             parent_id: 16100,
-            title: 'Use water efficient irrigation systems such as: (1 point for any three strategies)',
+            title:
+              'Use water efficient irrigation systems such as: (1 point for any three strategies)',
             criteria_id: 'P12',
             criteria_state: 'SUB_ROOT',
             rules: { '3': 1 },
@@ -372,10 +399,16 @@ describe('ScorecardTree detail actions', () => {
       }),
     )
 
-    expect(within(screen.getByTestId('criterion-16105')).getByLabelText('0 maybe, 1 yes, 1 max')).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('criterion-16105')).getByLabelText('0 maybe, 1 yes, 1 max'),
+    ).toBeInTheDocument()
     expect(screen.getByTestId('criterion-16106')).toHaveTextContent('Sprinklers')
-    expect(within(screen.getByTestId('criterion-16106')).queryByLabelText(/maybe.*yes.*max/)).not.toBeInTheDocument()
-    expect(within(screen.getByTestId('criterion-16107')).queryByLabelText(/maybe.*yes.*max/)).not.toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('criterion-16106')).queryByLabelText(/maybe.*yes.*max/),
+    ).not.toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('criterion-16107')).queryByLabelText(/maybe.*yes.*max/),
+    ).not.toBeInTheDocument()
   })
 
   it('shows an enabled toggle on ALTERNATIVE+BRANCH and a derived disabled toggle on a normal BRANCH', () => {
@@ -436,9 +469,88 @@ describe('ScorecardTree detail actions', () => {
 
     const caseToggle = screen.getByTestId('attempt-toggle-91')
     expect(caseToggle.querySelector('button[aria-label="Mark yes"]')).not.toBeDisabled()
-    expect(screen.getByTestId('derived-toggle-41').querySelector('button[aria-label="Mark yes"]')).toBeDisabled()
+    expect(
+      screen.getByTestId('derived-toggle-41').querySelector('button[aria-label="Mark yes"]'),
+    ).toBeDisabled()
     expect(screen.queryByTestId('attempt-toggle-99')).not.toBeInTheDocument()
     expect(screen.queryByTestId('derived-toggle-99')).not.toBeInTheDocument()
   })
-})
 
+  it('opens the GEM calculator for every calc id on the selected criterion', async () => {
+    const user = userEvent.setup()
+    const onCalculatorSave = vi.fn()
+    renderPanel(
+      node({
+        id: 8,
+        title: 'Landscape Best Practices',
+        criteria_id: '8',
+        description: 'Reduce irrigation demand.',
+        max_points: 3,
+        calculator_id: ['C-P09-01', 'C_P09_02'],
+        children: [node({ id: 81, parent_id: 8, criteria_id: '8.1', title: 'Pavers' })],
+      }),
+      { onCalculatorSave },
+    )
+
+    await user.click(screen.getByTestId('calculator-8'))
+
+    const dialog = screen.getByRole('dialog', { name: 'Landscape Best Practices' })
+    expect(dialog).toHaveTextContent('8')
+    expect(dialog).toHaveTextContent('3 pts')
+    expect(dialog).toHaveTextContent('Reduce irrigation demand.')
+    expect(
+      within(dialog).getByRole('heading', { name: 'Landscape Area Calculator' }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('heading', { name: 'Rainwater Storage & Harvesting Calculator' }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getAllByRole('heading', { name: 'Landscape Area Calculator' }),
+    ).toHaveLength(1)
+
+    const area = within(dialog).getByTestId('field-C-P09-01-landscape-1')
+    await user.clear(area)
+    await user.type(area, '100')
+    expect(area).toHaveValue('100')
+    await user.click(within(dialog).getByTestId('gem-reset'))
+    expect(within(dialog).getByTestId('field-C-P09-01-landscape-1')).toHaveValue('450')
+
+    await user.click(within(dialog).getByTestId('gem-save'))
+    expect(onCalculatorSave).toHaveBeenCalledWith(
+      expect.objectContaining({ creditId: 'criterion-8' }),
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('opens a calculator from a child criterion and dismisses it', async () => {
+    const user = userEvent.setup()
+    renderPanel(
+      node({
+        id: 1,
+        title: 'Site',
+        criteria_id: 'P1',
+        children: [
+          node({
+            id: 11,
+            parent_id: 1,
+            criteria_id: '1.1',
+            title: 'Unknown calculator',
+            max_points: 1,
+            calculator_id: ['C_P03_99'],
+          }),
+        ],
+      }),
+    )
+
+    expect(screen.queryByTestId('calculator-1')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('calculator-11'))
+
+    const dialog = screen.getByRole('dialog', { name: 'Unknown calculator' })
+    expect(within(dialog).getByRole('heading', { name: 'C-P03-99' })).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('1 pt')
+
+    await user.click(within(dialog).getByTestId('gem-dismiss'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByText('Calculator dismissed.')).not.toBeInTheDocument()
+  })
+})

@@ -38,7 +38,12 @@ import {
   targetPointsForRating,
 } from '@/features/scorecard/lib/thresholds'
 import { countLeaves } from '@/features/scorecard/lib/countLeaves'
-import type { AttemptState, CriteriaNode, ProjectScorecardDraft } from '@/features/scorecard/types'
+import type {
+  AttemptState,
+  CriteriaNode,
+  ProjectCriteriaResponse,
+  ProjectScorecardDraft,
+} from '@/features/scorecard/types'
 
 const SCORECARD_SUBTITLE =
   'Build your credit plan, one criterion at a time. Build your credit plan, one criterion at a time.'
@@ -48,6 +53,10 @@ type ProjectScorecardStepProps = {
   onNext: (scorecard: ProjectScorecardDraft) => void
   onSaveDraft: (scorecard: ProjectScorecardDraft) => void
   certificationName?: string
+  /** Render this catalog instead of calling the criteria API. Used by the scorecard preview. */
+  criteriaOverride?: ProjectCriteriaResponse | null
+  /** Criterion to show before the user picks one in the nav. */
+  initialCriterionId?: number
 }
 
 export function ProjectScorecardStep({
@@ -55,6 +64,8 @@ export function ProjectScorecardStep({
   onNext,
   onSaveDraft,
   certificationName,
+  criteriaOverride,
+  initialCriterionId,
 }: ProjectScorecardStepProps) {
   const dispatch = useAppDispatch()
   const draft = useAppSelector((state) => state.projectDraft)
@@ -64,16 +75,20 @@ export function ProjectScorecardStep({
   const catalogArgs = criteriaCatalogQueryArgs(certification)
   const skipCatalog = Boolean(projectId) || !catalogArgs
   const { data: certifications } = useListCertificationsQuery()
-  const catalogQuery = useGetCriteriaCatalogQuery(catalogArgs ?? { certificationId: '', versionId: '' }, {
-    skip: skipCatalog,
-  })
+  const catalogQuery = useGetCriteriaCatalogQuery(
+    catalogArgs ?? { certificationId: '', versionId: '' },
+    {
+      skip: skipCatalog,
+    },
+  )
   const projectQuery = useGetProjectCriteriaQuery(
     { projectId: String(projectId) },
     { skip: !projectId },
   )
   const activeQuery = projectId ? projectQuery : catalogQuery
-  const apiPayload = activeQuery.data
-  const hasCriteriaRequest = Boolean(projectId) || Boolean(catalogArgs)
+  const apiPayload = criteriaOverride ?? activeQuery.data
+  const hasCriteriaRequest =
+    criteriaOverride != null ? false : Boolean(projectId) || Boolean(catalogArgs)
   const isLoading = hasCriteriaRequest ? activeQuery.isLoading : false
   const isError = hasCriteriaRequest ? activeQuery.isError : false
 
@@ -102,7 +117,12 @@ export function ProjectScorecardStep({
         versionId: certification.versionId,
         categoryId: certification.categoryId,
       }),
-    [certifications, certification.certificationId, certification.versionId, certification.categoryId],
+    [
+      certifications,
+      certification.certificationId,
+      certification.versionId,
+      certification.categoryId,
+    ],
   )
   const thresholds = useMemo(() => scorecardThresholdsFromBenchmarks(benchmarks), [benchmarks])
   const certificationMax = certificationScaleFromBenchmarks(benchmarks)
@@ -122,7 +142,8 @@ export function ProjectScorecardStep({
         attemptedYesIds: attemptedIds,
         maybeIds,
         targetMinPts: targetMin,
-        targetMaxPts: apiPayload?.certification?.max_pts ?? apiPayload?.summary?.target_max_pts ?? 100,
+        targetMaxPts:
+          apiPayload?.certification?.max_pts ?? apiPayload?.summary?.target_max_pts ?? 100,
       }),
     [rows, projectTypology, attemptedIds, maybeIds, targetMin, apiPayload],
   )
@@ -130,7 +151,9 @@ export function ProjectScorecardStep({
   const rootKey = scored.criteria.map((item) => item.id).join(',')
   const selectedId = selectedByCatalog.key === rootKey ? selectedByCatalog.id : null
   const selected =
-    scored.criteria.find((item) => item.id === selectedId) ?? scored.criteria[0] ?? null
+    scored.criteria.find((item) => item.id === (selectedId ?? initialCriterionId ?? null)) ??
+    scored.criteria[0] ??
+    null
 
   const children = useMemo(() => childMap(rows), [rows])
   const attempts = useMemo(
@@ -147,11 +170,13 @@ export function ProjectScorecardStep({
     return false
   }
 
-  const persistScorecard = (next: {
-    attemptedIds?: number[]
-    maybeIds?: number[]
-    notes?: Record<string, string>
-  } = {}) => {
+  const persistScorecard = (
+    next: {
+      attemptedIds?: number[]
+      maybeIds?: number[]
+      notes?: Record<string, string>
+    } = {},
+  ) => {
     const nextAttempted = next.attemptedIds ?? attemptedIds
     const nextMaybe = next.maybeIds ?? maybeIds
     const nextNotes = next.notes ?? notes
@@ -178,8 +203,18 @@ export function ProjectScorecardStep({
   }
 
   const handleToggle = (id: number, clicked: 'YES' | 'MAYBE') => {
-    const current: AttemptState = attempts.yes.has(id) ? 'YES' : attempts.maybe.has(id) ? 'MAYBE' : 'NO'
-    const next = toggleAttemptState(rows, attemptedIds, maybeIds, id, nextAttemptState(current, clicked))
+    const current: AttemptState = attempts.yes.has(id)
+      ? 'YES'
+      : attempts.maybe.has(id)
+        ? 'MAYBE'
+        : 'NO'
+    const next = toggleAttemptState(
+      rows,
+      attemptedIds,
+      maybeIds,
+      id,
+      nextAttemptState(current, clicked),
+    )
     persistScorecard(next)
   }
 

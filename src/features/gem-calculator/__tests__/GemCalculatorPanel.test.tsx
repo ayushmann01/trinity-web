@@ -97,6 +97,7 @@ describe('GemCalculatorPanel', () => {
     expect(screen.getByTestId('landscape-1-percentage')).toHaveTextContent('27%')
 
     await user.click(screen.getByTestId('gem-save'))
+    expect(screen.getByTestId('gem-calculator')).toBeInTheDocument()
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
         creditId: 'gem-p6-landscape-water',
@@ -105,5 +106,16 @@ describe('GemCalculatorPanel', () => {
         }),
       }),
     )
+  })
+
+  it('closes through onDismiss instead of the standalone dismissed screen', async () => {
+    const user = userEvent.setup()
+    const onDismiss = vi.fn()
+    render(<GemCalculatorPanel credit={gemLandscapeWaterCredit} onDismiss={onDismiss} />)
+
+    await user.click(screen.getByTestId('gem-dismiss'))
+    expect(onDismiss).toHaveBeenCalledOnce()
+    expect(screen.queryByText('Calculator dismissed.')).not.toBeInTheDocument()
+    expect(screen.getByTestId('gem-calculator')).toBeInTheDocument()
   })
 })
