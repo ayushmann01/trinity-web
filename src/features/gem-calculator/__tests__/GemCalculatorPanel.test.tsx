@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { GemCalculatorPanel } from '@/features/gem-calculator/components/GemCalculatorPanel'
+import { mapCalculatorResponse } from '@/features/gem-calculator/lib/mapCalculatorResponse'
+import {
+  chainedCalculatorCredit,
+  landscapeCalculatorCreditComputed,
+} from '@/features/gem-calculator/mock/calculatorApiFixture'
 import { gemLandscapeWaterCredit } from '@/features/gem-calculator/mock/gemCalculatorMock'
 
 function renderPanel(onSave = vi.fn()) {
@@ -118,5 +123,56 @@ describe('GemCalculatorPanel', () => {
     expect(onDismiss).toHaveBeenCalledOnce()
     expect(screen.queryByText('Calculator dismissed.')).not.toBeInTheDocument()
     expect(screen.getByTestId('gem-calculator')).toBeInTheDocument()
+  })
+
+  it('shows the server metric and keeps profile fields read-only', () => {
+    const credit = mapCalculatorResponse(landscapeCalculatorCreditComputed)
+    if (!credit) throw new Error('expected credit')
+    render(<GemCalculatorPanel credit={credit} />)
+
+    expect(screen.getByTestId('C-P06-01-percentage')).toHaveTextContent('9%')
+    expect(screen.getByTestId('field-site_area_m2')).toBeDisabled()
+    expect(screen.getByTestId('field-project_type')).toBeDisabled()
+    expect(screen.getByTestId('field-landscape_natural_m2')).not.toBeDisabled()
+  })
+
+  it('shows a missing-inputs notice on a downstream chained calc', () => {
+    const credit = mapCalculatorResponse(chainedCalculatorCredit)
+    if (!credit) throw new Error('expected credit')
+    render(<GemCalculatorPanel credit={credit} />)
+
+    expect(screen.getByRole('heading', { name: 'Catchment runoff' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Rainwater reuse share' })).toBeInTheDocument()
+    expect(
+      screen.getByText('Missing inputs: rwh_storage_capacity_m3, C-P09-02'),
+    ).toBeInTheDocument()
+  })
+
+  it('renders loading, error, and empty states', async () => {
+    const user = userEvent.setup()
+    const onRetry = vi.fn()
+    const { rerender } = render(
+      <GemCalculatorPanel credit={gemLandscapeWaterCredit} loadState="loading" />,
+    )
+    expect(screen.getByTestId('gem-calculator-loading')).toBeInTheDocument()
+    expect(screen.getByTestId('gem-save')).toBeDisabled()
+
+    rerender(
+      <GemCalculatorPanel
+        credit={gemLandscapeWaterCredit}
+        loadState="error"
+        onRetry={onRetry}
+      />,
+    )
+    expect(screen.getByTestId('gem-calculator-error')).toHaveTextContent(
+      'Could not load this calculator.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(onRetry).toHaveBeenCalledOnce()
+
+    rerender(<GemCalculatorPanel credit={gemLandscapeWaterCredit} loadState="empty" />)
+    expect(screen.getByTestId('gem-calculator-empty')).toHaveTextContent(
+      'No calculators for this criterion.',
+    )
   })
 })

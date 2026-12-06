@@ -3,6 +3,7 @@ import { Calculator, Paperclip } from 'lucide-react'
 import { toast } from 'sonner'
 import { AttemptToggle, ScoreBoxes } from '@/features/scorecard/components/AttemptToggle'
 import { GemCalculatorModal } from '@/features/gem-calculator/components/GemCalculatorModal'
+import { LiveGemCalculatorModal } from '@/features/gem-calculator/components/LiveGemCalculatorModal'
 import { creditFromCalculatorIds } from '@/features/gem-calculator/mock/calculatorCatalog'
 import type { GemCalculatorSavePayload, GemCredit } from '@/features/gem-calculator/types'
 import {
@@ -37,6 +38,7 @@ type ScorecardTreeProps = {
   onToggleNote: (id: number) => void
   isInactive: (node: CriteriaNode) => boolean
   selectedId: number | null
+  projectId?: string
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
 }
 
@@ -105,6 +107,7 @@ function CriterionSection({
           onNoteChange={(value) => props.onNoteChange(node.id, value)}
           onToggleNote={() => props.onToggleNote(node.id)}
           onCalculatorSave={props.onCalculatorSave}
+          projectId={props.projectId}
         />
       )}
       {checklist ? (
@@ -165,6 +168,7 @@ function NestedCriterion({
         onNoteChange={(value) => props.onNoteChange(node.id, value)}
         onToggleNote={() => props.onToggleNote(node.id)}
         onCalculatorSave={props.onCalculatorSave}
+        projectId={props.projectId}
       />
       {checklist ? (
         <ChecklistBox
@@ -302,16 +306,24 @@ function creditForCriterion(node: CriteriaNode): GemCredit | null {
 
 function CriterionCalculatorButton({
   node,
+  projectId,
   onSave,
 }: {
   node: CriteriaNode
+  projectId?: string
   onSave?: (payload: GemCalculatorSavePayload) => void
 }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const credit = creditForCriterion(node)
-  if (!credit) return null
+  const live = Boolean(projectId)
+  const credit = live ? null : creditForCriterion(node)
+  if (!live && !credit) return null
+
+  const onSavePayload = (payload: GemCalculatorSavePayload) => {
+    if (onSave) onSave(payload)
+    else toast.success('Calculator saved locally')
+  }
 
   return (
     <>
@@ -319,16 +331,30 @@ function CriterionCalculatorButton({
         <Calculator className="h-3 w-3" />
         Calculator
       </ActionLink>
-      <GemCalculatorModal
-        open={open}
-        credit={credit}
-        returnFocusRef={buttonRef}
-        onClose={close}
-        onSave={(payload) => {
-          if (onSave) onSave(payload)
-          else toast.success('Calculator saved locally')
-        }}
-      />
+      {live && projectId ? (
+        <LiveGemCalculatorModal
+          open={open}
+          projectId={projectId}
+          criteriaId={node.id}
+          header={{
+            code: displayCode(node.criteria_id) || String(node.id),
+            title: displayTitle(node),
+            pointsLabel: pointsLabel(node.max_points),
+            description: node.description,
+          }}
+          returnFocusRef={buttonRef}
+          onClose={close}
+          onSave={onSavePayload}
+        />
+      ) : credit ? (
+        <GemCalculatorModal
+          open={open}
+          credit={credit}
+          returnFocusRef={buttonRef}
+          onClose={close}
+          onSave={onSavePayload}
+        />
+      ) : null}
     </>
   )
 }
@@ -338,12 +364,14 @@ function ActionLinks({
   noteOpen,
   onToggleNote,
   onCalculatorSave,
+  projectId,
   clusterNotes = false,
 }: {
   node: CriteriaNode
   noteOpen: boolean
   onToggleNote: () => void
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
+  projectId?: string
   clusterNotes?: boolean
 }) {
   const hasCalculator = hasCalculatorData(node)
@@ -382,7 +410,9 @@ function ActionLinks({
           </PopoverContent>
         </Popover>
       ) : null}
-      {hasCalculator ? <CriterionCalculatorButton node={node} onSave={onCalculatorSave} /> : null}
+      {hasCalculator ? (
+        <CriterionCalculatorButton node={node} projectId={projectId} onSave={onCalculatorSave} />
+      ) : null}
     </>
   )
 
@@ -430,6 +460,7 @@ function ActionRow({
   onNoteChange,
   onToggleNote,
   onCalculatorSave,
+  projectId,
 }: {
   node: CriteriaNode
   note: string
@@ -437,6 +468,7 @@ function ActionRow({
   onNoteChange: (value: string) => void
   onToggleNote: () => void
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
+  projectId?: string
 }) {
   return (
     <div className="pb-2">
@@ -445,6 +477,7 @@ function ActionRow({
         noteOpen={noteOpen}
         onToggleNote={onToggleNote}
         onCalculatorSave={onCalculatorSave}
+        projectId={projectId}
       />
       {noteOpen ? <NoteEditor node={node} note={note} onNoteChange={onNoteChange} /> : null}
     </div>
@@ -531,6 +564,7 @@ export function SelectedCriterionHeader({
   onNoteChange,
   onToggleNote,
   onCalculatorSave,
+  projectId,
 }: {
   node: CriteriaNode
   note: string
@@ -538,6 +572,7 @@ export function SelectedCriterionHeader({
   onNoteChange: (value: string) => void
   onToggleNote: () => void
   onCalculatorSave?: (payload: GemCalculatorSavePayload) => void
+  projectId?: string
 }) {
   const code = chipCode(node.criteria_id) || displayCode(node.criteria_id, 0)
   const aim = aimText(node)
@@ -560,6 +595,7 @@ export function SelectedCriterionHeader({
             noteOpen={noteOpen}
             onToggleNote={onToggleNote}
             onCalculatorSave={onCalculatorSave}
+            projectId={projectId}
             clusterNotes
           />
           <div className="flex items-center gap-1.5">

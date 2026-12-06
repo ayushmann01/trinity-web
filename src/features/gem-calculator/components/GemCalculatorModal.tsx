@@ -1,6 +1,9 @@
 import { type RefObject } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { GemCalculatorPanel } from '@/features/gem-calculator/components/GemCalculatorPanel'
+import {
+  GemCalculatorPanel,
+  type CalculatorLoadState,
+} from '@/features/gem-calculator/components/GemCalculatorPanel'
 import type { GemCalculatorSavePayload, GemCredit } from '@/features/gem-calculator/types'
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from '@/shared/ui/dialog'
 
@@ -9,6 +12,8 @@ type GemCalculatorModalProps = {
   credit: GemCredit
   onClose: () => void
   onSave?: (payload: GemCalculatorSavePayload) => void
+  loadState?: CalculatorLoadState
+  onRetry?: () => void
   /** Focus returns here when the dialog closes. */
   returnFocusRef?: RefObject<HTMLElement | null>
 }
@@ -26,6 +31,8 @@ export function GemCalculatorModal({
   credit,
   onClose,
   onSave,
+  loadState,
+  onRetry,
   returnFocusRef,
 }: GemCalculatorModalProps) {
   return (
@@ -57,6 +64,8 @@ export function GemCalculatorModal({
           <DialogTitle className="sr-only">{credit.title}</DialogTitle>
           <GemCalculatorPanel
             credit={credit}
+            loadState={loadState}
+            onRetry={onRetry}
             onDismiss={onClose}
             onSave={(payload) => {
               onSave?.(payload)

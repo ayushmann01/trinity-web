@@ -14,16 +14,22 @@ import type {
   LandscapeAreaCalculator,
 } from '@/features/gem-calculator/types'
 
+export type CalculatorLoadState = 'ready' | 'loading' | 'error' | 'empty'
+
 type GemCalculatorPanelProps = {
   credit: GemCredit
   onDismiss?: () => void
   onSave?: (payload: GemCalculatorSavePayload) => void
+  loadState?: CalculatorLoadState
+  onRetry?: () => void
 }
 
 export function GemCalculatorPanel({
   credit,
   onDismiss,
   onSave,
+  loadState = 'ready',
+  onRetry,
 }: GemCalculatorPanelProps) {
   const startingValues = useMemo(() => initialValues(credit), [credit])
   const [values, setValues] = useState<GemCalculatorValues>(startingValues)
@@ -123,51 +129,72 @@ export function GemCalculatorPanel({
             </p>
           </div>
 
-          {credit.calculators.map((calculator) => {
-            const percentage =
-              calculator.kind === 'landscape-area'
-                ? percentageOf(calculator.id)
-                : percentageOf(calculator.percentageFromCalculatorId)
+          {loadState === 'loading' ? (
+            <CalculatorSkeletons />
+          ) : loadState === 'error' ? (
+            <LoadMessage
+              testId="gem-calculator-error"
+              message="Could not load this calculator."
+              actionLabel="Retry"
+              onAction={onRetry}
+            />
+          ) : loadState === 'empty' ? (
+            <LoadMessage
+              testId="gem-calculator-empty"
+              message="No calculators for this criterion."
+            />
+          ) : (
+            credit.calculators.map((calculator) => {
+              const localPercentage =
+                calculator.kind === 'landscape-area'
+                  ? percentageOf(calculator.id)
+                  : percentageOf(calculator.percentageFromCalculatorId)
+              const percentage =
+                calculator.result.metricPercent !== undefined
+                  ? (calculator.result.metricPercent ?? 0)
+                  : localPercentage
+              const locked = calculator.readOnly === true
 
-            return (
-              <CalculatorCard
-                key={calculator.id}
-                title={calculator.title}
-                howItWorks={calculator.howItWorks}
-              >
-                <ResultPanel
-                  config={calculator.result}
-                  percentage={percentage}
-                  testIdPrefix={calculator.id}
-                />
-                {calculator.kind === 'landscape-area' ? (
-                  <div className="mt-2.5 grid grid-cols-3 gap-x-3 gap-y-2">
-                    {calculator.fields.map((field) => (
-                      <AttributedInput
-                        key={field.id}
-                        id={field.id}
-                        label={field.label}
-                        value={values.fields[field.id] ?? ''}
-                        disabled={field.disabled}
-                        info={field.info}
-                        attribution={field.attribution}
-                        testId={`field-${field.id}`}
-                        onChange={(value) => setField(field.id, value)}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <FixturesTable
-                    columns={calculator.columns}
-                    rows={calculator.rows}
-                    values={values.rows}
-                    onTitleChange={setRowTitle}
-                    onCellChange={setRowCell}
+              return (
+                <CalculatorCard
+                  key={calculator.id}
+                  title={calculator.title}
+                  howItWorks={calculator.howItWorks}
+                >
+                  <ResultPanel
+                    config={calculator.result}
+                    percentage={percentage}
+                    testIdPrefix={calculator.id}
                   />
-                )}
-              </CalculatorCard>
-            )
-          })}
+                  {calculator.kind === 'landscape-area' ? (
+                    <div className="mt-2.5 grid grid-cols-3 gap-x-3 gap-y-2">
+                      {calculator.fields.map((field) => (
+                        <AttributedInput
+                          key={field.id}
+                          id={field.id}
+                          label={field.label}
+                          value={values.fields[field.id] ?? ''}
+                          disabled={locked || field.disabled}
+                          info={field.info}
+                          attribution={field.attribution}
+                          testId={`field-${field.id}`}
+                          onChange={(value) => setField(field.id, value)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <FixturesTable
+                      columns={calculator.columns}
+                      rows={calculator.rows}
+                      values={values.rows}
+                      onTitleChange={setRowTitle}
+                      onCellChange={setRowCell}
+                    />
+                  )}
+                </CalculatorCard>
+              )
+            })
+          )}
         </div>
         <CalculatorFooter
           onReset={() => setValues(startingValues)}
@@ -179,8 +206,47 @@ export function GemCalculatorPanel({
             setDismissed(true)
           }}
           onSave={() => onSave?.({ creditId: credit.id, values })}
+          saveDisabled={loadState !== 'ready'}
+          resetDisabled={loadState !== 'ready'}
         />
       </div>
+    </div>
+  )
+}
+
+function CalculatorSkeletons() {
+  return (
+    <div className="space-y-2.5" data-testid="gem-calculator-loading">
+      <div className="h-12 animate-pulse rounded-[8px] bg-neutral-100" />
+      <div className="h-40 animate-pulse rounded-[12px] bg-neutral-100" />
+      <div className="h-40 animate-pulse rounded-[12px] bg-neutral-100" />
+    </div>
+  )
+}
+
+function LoadMessage({
+  testId,
+  message,
+  actionLabel,
+  onAction,
+}: {
+  testId: string
+  message: string
+  actionLabel?: string
+  onAction?: () => void
+}) {
+  return (
+    <div className="px-3 py-10 text-center" data-testid={testId}>
+      <p className="text-[13px] text-neutral-500">{message}</p>
+      {actionLabel && onAction ? (
+        <button
+          type="button"
+          className="mt-3 text-[13px] font-medium text-neutral-800 underline"
+          onClick={onAction}
+        >
+          {actionLabel}
+        </button>
+      ) : null}
     </div>
   )
 }

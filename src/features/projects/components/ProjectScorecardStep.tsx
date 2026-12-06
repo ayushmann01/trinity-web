@@ -291,6 +291,7 @@ export function ProjectScorecardStep({
                 noteOpen={expandedNotes.has(selected.id)}
                 onNoteChange={(value) => handleNoteChange(selected.id, value)}
                 onToggleNote={() => handleToggleNote(selected.id)}
+                projectId={projectId || undefined}
               />
             ) : null}
           </div>
@@ -309,6 +310,7 @@ export function ProjectScorecardStep({
                 onToggleNote={handleToggleNote}
                 isInactive={isInactive}
                 selectedId={selected?.id ?? null}
+                projectId={projectId || undefined}
               />
             )}
           </div>
