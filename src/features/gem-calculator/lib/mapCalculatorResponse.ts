@@ -6,6 +6,7 @@ import type {
   CalculatorResultDto,
   CalculatorVariableDto,
 } from '@/features/gem-calculator/api/types'
+import { displayVariableTitle } from '@/features/gem-calculator/lib/format'
 import { pointsLabel } from '@/features/scorecard/lib/formatCriteria'
 import type {
   BenchmarkChip,
@@ -82,11 +83,9 @@ function noticeFromResult(result: CalculatorResultDto | null | undefined): Calcu
   if (result.stale) {
     return { tone: 'warning', message: 'Changed since applied' }
   }
+  if (result.status === 'MISSING_INPUTS' || result.status === 'ERROR') return undefined
   const message = result.message?.trim()
   if (!message) return undefined
-  if (result.status === 'MISSING_INPUTS' || result.status === 'ERROR') {
-    return { tone: 'warning', message }
-  }
   return { tone: 'muted', message }
 }
 
@@ -136,7 +135,7 @@ function fieldFromVariable(variable: CalculatorVariableDto): CalculatorField {
   const info = variable.info?.trim() || (variable.source === 'PROFILE' ? PROFILE_INFO : undefined)
   return {
     id: variable.var_key,
-    label: variable.title,
+    label: displayVariableTitle(variable.title, variable.var_key, variable.unit),
     value: valueToInputString(variable.value),
     disabled: !variable.editable,
     info,
@@ -144,6 +143,7 @@ function fieldFromVariable(variable: CalculatorVariableDto): CalculatorField {
     role: 'other',
     dataType: variable.data_type,
     unit: variable.unit,
+    options: variable.options,
     source: variable.source,
   }
 }
@@ -151,10 +151,11 @@ function fieldFromVariable(variable: CalculatorVariableDto): CalculatorField {
 function columnFromVariable(variable: CalculatorVariableDto): FixtureColumn {
   return {
     id: variable.var_key,
-    label: variable.title,
+    label: displayVariableTitle(variable.title, variable.var_key, variable.unit),
     info: variable.info?.trim() || undefined,
     dataType: variable.data_type,
     unit: variable.unit,
+    options: variable.options,
     source: variable.source,
   }
 }
@@ -165,6 +166,30 @@ export function fixtureRowCode(rowIndex: number): string {
 
 export function fixtureRowId(calcId: string, rowIndex: number): string {
   return `${calcId}-row-${rowIndex}`
+}
+
+export function fixtureRowPlaceholder(rowIndex: number): string {
+  return `Surface ${rowIndex + 1}`
+}
+
+export function mappedRowTitle(raw: string | null | undefined, code: string): string {
+  const title = raw?.trim() ?? ''
+  if (!title || title === code) return ''
+  return title
+}
+
+export function emptyFixtureRow(
+  calcId: string,
+  columns: FixtureColumn[],
+  rowIndex = 0,
+): FixtureRow {
+  return {
+    id: fixtureRowId(calcId, rowIndex),
+    code: fixtureRowCode(rowIndex),
+    title: '',
+    rowIndex,
+    cells: Object.fromEntries(columns.map((column) => [column.id, { value: '' }])),
+  }
 }
 
 function isComputedReadOnly(calculator: CalculatorDto): boolean {
@@ -204,11 +229,12 @@ function mapTableCalculator(calculator: CalculatorDto): GemCalculatorSection {
     return {
       id: fixtureRowId(calculator.calc_id, row.row_index),
       code: fixtureRowCode(row.row_index),
-      title: row.title?.trim() || fixtureRowCode(row.row_index),
+      title: mappedRowTitle(row.title, fixtureRowCode(row.row_index)),
       rowIndex: row.row_index,
       cells,
     }
   })
+  if (rows.length === 0 && columns.length > 0) rows.push(emptyFixtureRow(calculator.calc_id, columns))
   return {
     kind: 'fixtures',
     id: calculator.calc_id,

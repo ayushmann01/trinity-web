@@ -6,6 +6,7 @@ import { CalculatorFooter } from '@/features/gem-calculator/components/Calculato
 import { FixturesTable } from '@/features/gem-calculator/components/FixturesTable'
 import { ResultPanel } from '@/features/gem-calculator/components/ResultPanel'
 import { fixtureRowCode, fixtureRowId } from '@/features/gem-calculator/lib/mapCalculatorResponse'
+import { calculatorResultMode, resultPlaceholderMessage } from '@/features/gem-calculator/lib/resultMode'
 import { percentageForFields } from '@/features/gem-calculator/lib/percentage'
 import { initialValues, withLocalFixtureRows } from '@/features/gem-calculator/lib/values'
 import type {
@@ -145,7 +146,7 @@ export function GemCalculatorPanel({
     const row: FixtureRow = {
       id,
       code: fixtureRowCode(nextIndex),
-      title: fixtureRowCode(nextIndex),
+      title: '',
       rowIndex: nextIndex,
       cells: Object.fromEntries(calculator.columns.map((column) => [column.id, { value: '' }])),
     }
@@ -158,7 +159,7 @@ export function GemCalculatorPanel({
       rows: {
         ...current.rows,
         [id]: {
-          title: row.title,
+          title: '',
           cells: Object.fromEntries(calculator.columns.map((column) => [column.id, ''])),
         },
       },
@@ -258,11 +259,13 @@ export function GemCalculatorPanel({
                 calculator.kind === 'landscape-area'
                   ? percentageOf(calculator.id)
                   : percentageOf(calculator.percentageFromCalculatorId)
+              const resultMode = calculatorResultMode(calculator)
               const percentage =
-                calculator.result.metricPercent !== undefined
+                resultMode === 'metric'
                   ? (calculator.result.metricPercent ?? 0)
                   : localPercentage
               const readOnly = calculator.readOnly === true
+              const showMetric = resultMode === 'metric' || resultMode === 'mock'
 
               return (
                 <CalculatorCard
@@ -270,11 +273,20 @@ export function GemCalculatorPanel({
                   title={calculator.title}
                   howItWorks={calculator.howItWorks}
                 >
-                  <ResultPanel
-                    config={calculator.result}
-                    percentage={percentage}
-                    testIdPrefix={calculator.id}
-                  />
+                  {showMetric ? (
+                    <ResultPanel
+                      config={calculator.result}
+                      percentage={percentage}
+                      testIdPrefix={calculator.id}
+                    />
+                  ) : (
+                    <p
+                      data-testid={`${calculator.id}-result-placeholder`}
+                      className="rounded-[10px] border border-[#e6ebf2] bg-white px-3 py-2 text-[12px] leading-snug text-[#9aa3af]"
+                    >
+                      {resultPlaceholderMessage(resultMode, calculator.liveResult?.message)}
+                    </p>
+                  )}
                   {calculator.kind === 'landscape-area' ? (
                     <div className="mt-2.5 grid grid-cols-3 gap-x-3 gap-y-2">
                       {calculator.fields.map((field) => (
@@ -286,7 +298,14 @@ export function GemCalculatorPanel({
                           disabled={locked || readOnly || field.disabled}
                           info={field.info}
                           attribution={field.attribution}
-                          error={fieldErrors[field.id]}
+                          error={
+                            (values.fields[field.id] ?? '').trim()
+                              ? fieldErrors[field.id]
+                              : undefined
+                          }
+                          dataType={field.dataType}
+                          unit={field.unit}
+                          options={field.options}
                           testId={`field-${field.id}`}
                           onChange={(value) => setField(field.id, value)}
                         />

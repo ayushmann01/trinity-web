@@ -2,6 +2,8 @@ import { Info, RefreshCcw } from 'lucide-react'
 import { Input } from '@/shared/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 import { cn } from '@/shared/lib/utils'
+import { formatUnitLabel } from '@/features/gem-calculator/lib/format'
+import { fixtureRowPlaceholder } from '@/features/gem-calculator/lib/mapCalculatorResponse'
 import type {
   FieldAttribution,
   FixtureColumn,
@@ -33,9 +35,9 @@ export function FixturesTable({
   return (
     <div className="mt-2.5 overflow-x-auto">
       <div
-        className="grid items-start gap-x-2.5 gap-y-2.5"
+        className="grid min-w-max items-start gap-x-2.5 gap-y-2.5"
         style={{
-          gridTemplateColumns: `52px minmax(0,1.05fr) repeat(${columns.length}, minmax(0,1fr))${
+          gridTemplateColumns: `52px minmax(7.5rem,12rem) repeat(${columns.length}, minmax(12rem,16rem))${
             onRemoveRow ? ' 44px' : ''
           }`,
         }}
@@ -43,9 +45,15 @@ export function FixturesTable({
         <div className="pb-1 text-[12px] font-semibold text-[#364052]">ID</div>
         <div className="pb-1 text-[12px] font-semibold text-[#364052]">Title</div>
         {columns.map((column) => (
-          <div key={column.id} className="flex items-center gap-1 pb-1">
-            <span className="whitespace-nowrap text-[12px] font-semibold text-[#364052]">
+          <div key={column.id} className="flex min-w-0 items-start gap-1 pb-1">
+            <span
+              title={column.label}
+              className="min-w-0 whitespace-normal break-words text-[12px] font-semibold leading-snug text-[#364052] [overflow-wrap:anywhere]"
+            >
               {column.label}
+              {column.unit ? (
+                <span className="ml-1 font-medium text-[#9aa3af]">{formatUnitLabel(column.unit)}</span>
+              ) : null}
             </span>
             {column.info ? <ColumnInfo label={column.label} info={column.info} /> : null}
           </div>
@@ -112,6 +120,7 @@ function FixtureRowLine({
         id={`${row.id}-title`}
         value={title}
         disabled={locked}
+        placeholder={fixtureRowPlaceholder(row.rowIndex ?? 0)}
         testId={`fixture-${row.id}-title`}
         onChange={onTitleChange}
       />
@@ -152,6 +161,7 @@ function CellInput({
   disabled,
   attribution,
   numeric,
+  placeholder,
   testId,
 }: {
   id: string
@@ -160,6 +170,7 @@ function CellInput({
   disabled?: boolean
   attribution?: FieldAttribution
   numeric?: boolean
+  placeholder?: string
   testId: string
 }) {
   return (
@@ -169,12 +180,14 @@ function CellInput({
         value={value}
         disabled={disabled}
         inputMode={numeric ? 'decimal' : 'text'}
+        placeholder={placeholder}
         aria-label={id}
         data-testid={testId}
         onChange={(event) => onChange(event.target.value)}
         className={cn(
           'h-[30px] rounded-[7px] px-3 text-[13px] shadow-[0_1px_1px_rgba(15,23,42,0.04)]',
           'border-[#e5e7eb] focus-visible:ring-1 focus-visible:ring-[#3662e3] focus-visible:ring-offset-0',
+          'placeholder:text-[#c5cad3]',
           disabled
             ? 'cursor-not-allowed bg-[#f3f4f6] text-[#9aa3b0] opacity-100'
             : 'bg-white text-[#1f2937]',

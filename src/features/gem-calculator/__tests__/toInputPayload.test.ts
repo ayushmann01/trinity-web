@@ -44,10 +44,28 @@ describe('toInputPayload', () => {
         { var_key: 'fixture_qty', row_index: 1, value: 2, unit: null },
       ],
       row_titles: [
-        { calc_id: 'C-P23-03', row_index: 0, title: 'SP_01' },
+        { calc_id: 'C-P23-03', row_index: 0, title: '' },
         { calc_id: 'C-P23-03', row_index: 1, title: 'Lobby west' },
       ],
     })
+  })
+
+  it('does not send an untouched boolean default', () => {
+    const credit = mapCalculatorResponse(landscapeCalculatorCredit)
+    if (!credit) throw new Error('expected credit')
+    const calculator = credit.calculators[0]
+    if (calculator?.kind !== 'landscape-area') throw new Error('expected fields')
+    calculator.fields.push({
+      id: 'offsite_same_utility_area',
+      label: 'Same utility area',
+      value: '',
+      role: 'other',
+      dataType: 'boolean',
+    })
+    const values = initialValues(credit)
+    expect(values.fields.offsite_same_utility_area).toBe('')
+    const payload = toInputPayload(credit, values)
+    expect(payload.values.some((item) => item.var_key === 'offsite_same_utility_area')).toBe(false)
   })
 
   it('emits remove_rows for every repeating column of a deleted row', () => {

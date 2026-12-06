@@ -40,6 +40,7 @@ function pushValue(
   dataType: string | undefined,
   unit: string | null | undefined,
 ) {
+  if (dataType === 'boolean' && !raw.trim()) return
   values.push({
     var_key: varKey,
     row_index: rowIndex,
