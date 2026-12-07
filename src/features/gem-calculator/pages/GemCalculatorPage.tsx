@@ -1,16 +1,32 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { GemCalculatorModal } from '@/features/gem-calculator/components/GemCalculatorModal'
+import { mapCalculatorResponse } from '@/features/gem-calculator/lib/mapCalculatorResponse'
+import {
+  landscapeCalculatorCreditEmpty,
+  p9EmptyCalculatorCredit,
+} from '@/features/gem-calculator/mock/calculatorApiFixture'
 import { gemLandscapeWaterCredit } from '@/features/gem-calculator/mock/gemCalculatorMock'
-import type { GemCalculatorSavePayload } from '@/features/gem-calculator/types'
+import type { GemCalculatorSavePayload, GemCredit } from '@/features/gem-calculator/types'
 
 /**
  * Preview entry for the GEM Calculator.
- * The dialog opens over a neutral page. Save confirms locally — there is no
- * calculator API yet. The payload is the seam a later endpoint should accept.
+ * `?credit=p6` and `?credit=p9` render the first-open live GET shape used for
+ * visual checks. Save confirms locally.
  */
 export function GemCalculatorPage() {
+  const [params] = useSearchParams()
   const [open, setOpen] = useState(true)
+  const creditKey = params.get('credit')
+
+  const mapped = useMemo<GemCredit>(() => {
+    if (creditKey === 'p9') return mapCalculatorResponse(p9EmptyCalculatorCredit) ?? gemLandscapeWaterCredit
+    if (creditKey === 'p6') {
+      return mapCalculatorResponse(landscapeCalculatorCreditEmpty) ?? gemLandscapeWaterCredit
+    }
+    return gemLandscapeWaterCredit
+  }, [creditKey])
 
   const onSave = (_payload: GemCalculatorSavePayload) => {
     toast.success('Calculator saved locally')
@@ -32,7 +48,8 @@ export function GemCalculatorPage() {
       </div>
       <GemCalculatorModal
         open={open}
-        credit={gemLandscapeWaterCredit}
+        credit={mapped}
+        allowRowEdits={creditKey === 'p9' || creditKey === 'p6'}
         onClose={() => setOpen(false)}
         onSave={onSave}
       />

@@ -7,6 +7,8 @@ import {
   chainedCalculatorCredit,
   fixturesCalculatorCredit,
   landscapeCalculatorCreditComputed,
+  landscapeCalculatorCreditEmpty,
+  p9EmptyCalculatorCredit,
 } from '@/features/gem-calculator/mock/calculatorApiFixture'
 import { gemLandscapeWaterCredit } from '@/features/gem-calculator/mock/gemCalculatorMock'
 
@@ -137,16 +139,17 @@ describe('GemCalculatorPanel', () => {
     expect(screen.getByTestId('field-landscape_natural_m2')).not.toBeDisabled()
   })
 
-  it('shows a missing-inputs notice on a downstream chained calc', () => {
+  it('hides missing-inputs banners and the 0% result until a metric exists', () => {
     const credit = mapCalculatorResponse(chainedCalculatorCredit)
     if (!credit) throw new Error('expected credit')
     render(<GemCalculatorPanel credit={credit} />)
 
     expect(screen.getByRole('heading', { name: 'Catchment runoff' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Rainwater reuse share' })).toBeInTheDocument()
-    expect(
-      screen.getByText('Missing inputs: rwh_storage_capacity_m3, C-P09-02'),
-    ).toBeInTheDocument()
+    expect(screen.queryByText(/Missing inputs:/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('C-P09-03-result-placeholder')).toHaveTextContent(
+      'Enter inputs to see the result',
+    )
   })
 
   it('renders loading, error, and empty states', async () => {
@@ -196,5 +199,45 @@ describe('GemCalculatorPanel', () => {
     renderPanel()
     expect(screen.queryByTestId('gem-apply-yes')).not.toBeInTheDocument()
     expect(screen.getByTestId('gem-save')).toBeInTheDocument()
+  })
+
+  it('hides 0% on a never-computed landscape calc and shows the profile unit', () => {
+    const credit = mapCalculatorResponse(landscapeCalculatorCreditEmpty)
+    if (!credit) throw new Error('expected credit')
+    render(<GemCalculatorPanel credit={credit} />)
+
+    expect(screen.queryByTestId('C-P06-01-percentage')).not.toBeInTheDocument()
+    expect(screen.getByTestId('C-P06-01-result-placeholder')).toHaveTextContent(
+      'Enter inputs to see the result',
+    )
+    expect(screen.getByTestId('field-site_area_m2')).toHaveValue('5000')
+    expect(screen.getAllByText('m²').length).toBeGreaterThan(0)
+    expect(screen.queryByText('This value cannot be saved')).not.toBeInTheDocument()
+  })
+
+  it('wraps long P9 headers, leaves title empty, and notes a missing calc module', () => {
+    const credit = mapCalculatorResponse(p9EmptyCalculatorCredit)
+    if (!credit) throw new Error('expected credit')
+    render(<GemCalculatorPanel credit={credit} allowRowEdits fieldErrors={{ surface_area_m2: 'This value cannot be saved' }} />)
+
+    expect(
+      screen.getByText(/Annual rainfall for each of last four consecutive years/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Number of rainy days for each/)).toBeInTheDocument()
+    expect(screen.getByText('SP_01')).toBeInTheDocument()
+    expect(screen.getByTestId('fixture-C-P09-01-row-0-title')).toHaveValue('')
+    expect(screen.getByTestId('fixture-C-P09-01-row-0-title')).toHaveAttribute(
+      'placeholder',
+      'Surface 1',
+    )
+    expect(screen.getByTestId('C-P09-01-result-placeholder')).toHaveTextContent(
+      'Calculation not available yet',
+    )
+    expect(screen.getByTestId('C-P09-02-result-placeholder')).toHaveTextContent(
+      'Calculation not available yet',
+    )
+    expect(screen.getByLabelText('Surface area (m²)')).toBeInTheDocument()
+    expect(screen.queryByText('This value cannot be saved')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('C-P09-01-percentage')).not.toBeInTheDocument()
   })
 })

@@ -84,6 +84,7 @@ export type CalculatorField = {
   role: 'siteArea' | 'landscapeArea' | 'other'
   dataType?: string
   unit?: string | null
+  options?: string[] | null
   source?: InputSource | null
 }
 
@@ -110,6 +111,7 @@ export type FixtureColumn = {
   info?: string
   dataType?: string
   unit?: string | null
+  options?: string[] | null
   source?: InputSource | null
 }
 

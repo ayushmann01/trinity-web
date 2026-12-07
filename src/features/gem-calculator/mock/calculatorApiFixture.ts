@@ -370,8 +370,107 @@ export const calculatorStatusList: CalculatorStatusDto[] = [
   },
 ]
 
+/** GET for a new project: profile filled, user landscape empty, never computed. */
+export const landscapeCalculatorCreditEmpty: CalculatorCreditDto = {
+  criterion: landscapeCriterion,
+  calculators: [
+    {
+      ...landscapeCalculator,
+      variables: [
+        numberVar({
+          var_key: 'landscape_natural_m2',
+          title: 'Landscape area on natural ground',
+          source: 'USER',
+          editable: true,
+          value: null,
+        }),
+        siteArea,
+        projectType,
+      ],
+      result: null,
+    },
+  ],
+}
+
+const rainfallErrorResult: CalculatorResultDto = {
+  status: 'ERROR',
+  metric: null,
+  outputs: {},
+  points: 0,
+  essential_met: null,
+  active_band_id: null,
+  missing_inputs: [],
+  message: 'No TypeScript module registered for C-P09-01',
+  computed_at: null,
+  input_hash: null,
+  applied_state: null,
+  applied_at: null,
+  stale: false,
+}
+
+/** First-open P9 GET: long table headers, empty rows, missing-module ERROR, raw-key field. */
+export const p9EmptyCalculatorCredit: CalculatorCreditDto = {
+  criterion: {
+    id: 15802,
+    code: 'P9',
+    title: 'Rainwater harvesting',
+    max_points: 6,
+    attempt_state: 'NO',
+    description: 'Harvest and reuse rainwater on site.',
+  },
+  calculators: [
+    {
+      calc_id: 'C-P09-01',
+      title: 'Average rainfall',
+      how_it_works: 'avg_one_day_rainfall_mm = AVERAGE(rainfall_mm_year / rainy_days_year)',
+      layout: 'table',
+      depends_on: [],
+      variables: [
+        numberVar({
+          var_key: 'rainfall_mm_year',
+          title: 'Annual rainfall for each of last four consecutive years (or sum of monthly values)',
+          unit: 'mm',
+          is_repeating: true,
+        }),
+        numberVar({
+          var_key: 'rainy_days_year',
+          title: 'Number of rainy days for each of those four years (any rainfall counts)',
+          unit: 'days',
+          data_type: 'integer',
+          is_repeating: true,
+        }),
+      ],
+      rows: [],
+      bands: [],
+      result: rainfallErrorResult,
+    },
+    {
+      calc_id: 'C-P09-02',
+      title: 'Runoff volume',
+      how_it_works: 'runoff_m3 = SUMPRODUCT(surface_area_m2, runoff_coeff) * [C-P09-01] / 1000',
+      layout: 'fields',
+      depends_on: ['C-P09-01'],
+      variables: [
+        numberVar({
+          var_key: 'surface_area_m2',
+          title: 'surface_area_m2',
+          unit: 'm2',
+        }),
+        numberVar({
+          var_key: 'runoff_coeff',
+          title: 'Runoff coefficient for each surface type (NBC Part 9)',
+          unit: 'ratio',
+        }),
+      ],
+      bands: [],
+      result: { ...rainfallErrorResult, message: 'No TypeScript module registered for C-P09-02' },
+    },
+  ],
+}
+
 export const calculatorCreditsById: Record<string, CalculatorCreditDto> = {
   'C-P06-01': landscapeCalculatorCredit,
   'C-P23-03': fixturesCalculatorCredit,
   'C-P09-02': chainedCalculatorCredit,
+  'C-P09-01': p9EmptyCalculatorCredit,
 }

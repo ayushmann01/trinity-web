@@ -12,6 +12,7 @@ import {
   landscapeCalculatorCredit,
   landscapeCalculatorCreditComputed,
   landscapePreviewResponse,
+  p9EmptyCalculatorCredit,
 } from '@/features/gem-calculator/mock/calculatorApiFixture'
 
 describe('mapCalculatorResponse', () => {
@@ -99,7 +100,7 @@ describe('mapCalculatorResponse', () => {
     expect(calculator.rows[0]).toMatchObject({
       id: 'C-P23-03-row-0',
       code: 'SP_01',
-      title: 'SP_01',
+      title: '',
       rowIndex: 0,
       cells: {
         space_area_m2: { value: '120' },
@@ -107,14 +108,11 @@ describe('mapCalculatorResponse', () => {
         fixture_qty: { value: '24' },
       },
     })
-    expect(calculator.rows[1]).toMatchObject({ code: 'SP_02', title: 'SP_02' })
-    expect(calculator.result.notice).toEqual({
-      tone: 'warning',
-      message: 'Missing inputs: fixture_watts, fixture_qty',
-    })
+    expect(calculator.rows[1]).toMatchObject({ code: 'SP_02', title: '' })
+    expect(calculator.result.notice).toBeUndefined()
   })
 
-  it('renders chained calcs in order and shows the downstream missing-inputs notice', () => {
+  it('renders chained calcs in order without a missing-inputs banner', () => {
     const credit = mapCalculatorResponse(chainedCalculatorCredit)
     expect(credit?.calculators.map((item) => item.id)).toEqual(['C-P09-02', 'C-P09-03'])
     expect(credit?.calculators[0]).toMatchObject({
@@ -125,9 +123,8 @@ describe('mapCalculatorResponse', () => {
     expect(credit?.calculators[1]).toMatchObject({
       id: 'C-P09-03',
       dependsOn: ['C-P09-02'],
-      result: {
-        notice: { tone: 'warning', message: 'Missing inputs: rwh_storage_capacity_m3, C-P09-02' },
-      },
+      liveResult: { status: 'MISSING_INPUTS' },
+      result: { notice: undefined },
     })
     const first = credit?.calculators[0]
     if (first?.kind !== 'landscape-area') throw new Error('expected fields')
@@ -162,5 +159,24 @@ describe('value helpers', () => {
     expect(formatAttributionDate('2026-09-12T06:30:00Z')).toBe('12 Sep')
     expect(fixtureRowCode(0)).toBe('SP_01')
     expect(fixtureRowCode(11)).toBe('SP_12')
+  })
+})
+
+describe('empty P9 mapping', () => {
+  it('humanizes a raw var_key, seeds one empty table row, and drops missing-input notices', () => {
+    const credit = mapCalculatorResponse(p9EmptyCalculatorCredit)
+    const rainfall = credit?.calculators[0]
+    const runoff = credit?.calculators[1]
+    if (rainfall?.kind !== 'fixtures') throw new Error('expected table')
+    if (runoff?.kind !== 'landscape-area') throw new Error('expected fields')
+    expect(rainfall.rows).toHaveLength(1)
+    expect(rainfall.rows[0]).toMatchObject({ code: 'SP_01', title: '' })
+    expect(runoff.fields[0]).toMatchObject({
+      id: 'surface_area_m2',
+      label: 'Surface area (m²)',
+      value: '',
+    })
+    expect(rainfall.result.notice).toBeUndefined()
+    expect(rainfall.liveResult?.status).toBe('ERROR')
   })
 })
