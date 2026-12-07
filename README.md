@@ -37,7 +37,7 @@ Modern React + TypeScript frontend for Trinity — a green‑building certificat
 
 | Name | Default | Description |
 |------|---------|-------------|
-| VITE_API_BASE_URL | http://localhost:5173/api | Base URL for the API. Absolute URL recommended (supports ngrok). |
+| VITE_API_BASE_URL | http://localhost:5173/api | Base URL for the API, including `/api`. Use port 5173 when the API `.env` sets `PORT=5173`, or `http://localhost:4000/api` when the API is on its default port. The deployed API is `https://trinity-wine-phi.vercel.app/api`. |
 
 Notes:
 - Dev server runs on http://localhost:3000 (see `vite.config.ts`).
@@ -85,7 +85,7 @@ flowchart TD
 
 Data flow:
 - Components call generated hooks (e.g. `useLoginMutation`, `useListProjectsQuery`).
-- `baseQueryWithReauth` adds headers; on 401 it posts to `/auth/refresh`, stores new tokens, and retries once; otherwise logs out.
+- `baseQueryWithReauth` adds headers. On 401 from a signed-in request it posts once to `/auth/refresh` (shared across concurrent requests), stores new tokens, and retries once; otherwise it logs out. Login, sign-up, forgot-password, refresh, and update-password do not start another refresh.
 - API envelopes `{ data }` are unwrapped; `{ error: { message, details } }` are normalized to `{ message, details }`.
 - Tags drive cache invalidation and refetching.
 
@@ -109,7 +109,7 @@ src/
   features/
     auth/
       api/authApi.ts        # login, signup, forgot, update-password, logout, me
-      pages/                # Login, Signup, ForgotPassword
+      pages/                # Login, Signup, ForgotPassword, ResetPassword
       state/authSlice.ts    # tokens + user (persisted)
     projects/
       api/projectsApi.ts    # list/get/create/update, listCertifications
@@ -133,9 +133,11 @@ styles.css                  # Tailwind setup and CSS variables
 
 ## State management and auth flow
 - `authSlice` stores `accessToken`, `refreshToken`, and `user` (persisted via `redux-persist` localStorage).
-- Protected routes: `ProtectedRoute` checks for `accessToken`, otherwise redirects to `/auth/login`.
-- Refresh flow: on 401, post `/auth/refresh` with `refreshToken`; if success, save new tokens and retry once; otherwise, logout.
-- Logout clears persisted auth state and navigates to login.
+- Protected routes: `ProtectedRoute` checks for `accessToken`, otherwise redirects to `/auth/login?from=<path>`. After sign-in, the app returns to that path when it is under `/app` or `/projects`.
+- Refresh flow: on 401 from a signed-in request, one shared `POST /auth/refresh` runs with `refreshToken`; if it succeeds, new tokens are saved and the request is retried once; otherwise the session is cleared. Login, sign-up, forgot-password, refresh, and update-password do not trigger another refresh.
+- Logout calls `POST /auth/logout` with the bearer token, then clears persisted auth state and the RTK Query cache.
+- Sign-up sends `first_name`, optional `last_name`, `email`, and `password` (8–72 characters). The app enters only when the response includes both tokens. A null session stays on the page and shows the API message (email confirmation).
+- Password reset is `/auth/reset`. The email link must land there with the Supabase hash (`access_token`, `refresh_token`). The page keeps that recovery token in memory for the update and logout calls, then drops the hash. It does not sign the app in. Set the API `AUTH_REDIRECT_URL` to `https://trinity-web-rho.vercel.app/auth/reset` in production and `http://localhost:3000/auth/reset` locally. After a new password is saved, the recovery session is revoked and the person signs in again.
 
 ## API integration details
 - Base URL from `VITE_API_BASE_URL`, fallback to `/api`.
@@ -145,7 +147,7 @@ styles.css                  # Tailwind setup and CSS variables
 - Tags:
   - `'Me'`, `'Projects'`, `'Project'`, `'Stakeholders'`, `'StakeholderBuckets'`, `'Certifications'`, `'Scorecard'`.
 - Endpoints by feature:
-  - Auth: `POST /auth/login`, `POST /auth/signup`, `POST /auth/forgot`, `POST /auth/update-password`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/refresh`.
+  - Auth: `POST /auth/login`, `POST /auth/signup`, `POST /auth/forgot-password`, `POST /auth/update-password`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/refresh`.
   - Projects: `GET /projects?page=&pageSize=`, `GET /projects/:id`, `POST /projects`, `PUT /projects/:id`, `GET /catalog/certifications`.
   - Stakeholders: `GET /stakeholders/buckets`, `GET /projects/:projectId/stakeholders`, `POST /projects/:projectId/stakeholders`.
   - Scorecard: `GET /projects/:projectId/scorecard`, `POST /projects/:projectId/scorecard` with `{ attempted_ids, maybe_ids }`.
@@ -158,6 +160,7 @@ styles.css                  # Tailwind setup and CSS variables
 | `/auth/login` | LoginPage | Public |
 | `/auth/signup` | SignupPage | Public |
 | `/auth/forgot` | ForgotPasswordPage | Public |
+| `/auth/reset` | ResetPasswordPage | Public. Reads the recovery hash, then asks for a new password. |
 | `/app` | ProtectedRoute | Requires auth |
 | `/app/projects` | ProjectsListPage | List projects |
 | `/app/projects/new` | ProjectFormPage | Create |

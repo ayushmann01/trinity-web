@@ -5,6 +5,7 @@ import { ProtectedRoute } from '@/app/ProtectedRoute'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { SignupPage } from '@/features/auth/pages/SignupPage'
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage'
+import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage'
 import { ProjectsListPage } from '@/features/projects/pages/ProjectsListPage'
 import { ProjectFormPage } from '@/features/projects/pages/ProjectFormPage'
 import { ProjectDetailPage } from '@/features/projects/pages/ProjectDetailPage'
@@ -29,6 +30,7 @@ export const router = createBrowserRouter([
       { path: 'forgot', element: <ForgotPasswordPage /> },
     ],
   },
+  { path: '/auth/reset', element: <ResetPasswordPage /> },
   {
     path: '/projects/new',
     element: <ProtectedRoute />,

@@ -9,9 +9,7 @@ import { fetchBaseQuery, createApi } from '@reduxjs/toolkit/query/react'
 import type { RootState } from '@/app/store'
 import { logout, setTokens } from '@/features/auth/state/authSlice'
 
-const API_BASE_URL =
-  ((import.meta as unknown) as { env?: { VITE_API_BASE_URL?: string } }).env?.VITE_API_BASE_URL ||
-  '/api'
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: API_BASE_URL,
@@ -23,7 +21,7 @@ const rawBaseQuery = fetchBaseQuery({
     }
     const state = getState() as RootState
     const token = state.auth.accessToken
-    if (token) {
+    if (token && !headers.has('Authorization')) {
       headers.set('Authorization', `Bearer ${token}`)
     }
     return headers
@@ -46,6 +44,66 @@ type SessionTokens = {
 type RefreshEnvelope = SessionTokens & {
   data?: SessionTokens & { session?: SessionTokens }
   session?: SessionTokens
+}
+
+const NO_REFRESH_PATHS = new Set([
+  '/auth/login',
+  '/auth/signup',
+  '/auth/refresh',
+  '/auth/forgot-password',
+  // Uses the recovery access token from the email link, not the app session.
+  '/auth/update-password',
+])
+
+function requestPath(args: string | FetchArgs): string {
+  const url = typeof args === 'string' ? args : args.url
+  const path = url.split('?')[0]
+  return path.startsWith('/') ? path : `/${path}`
+}
+
+let refreshInFlight: Promise<boolean> | null = null
+
+async function performRefresh(
+  api: Parameters<BaseQueryFn>[1],
+  extraOptions: Parameters<BaseQueryFn>[2],
+): Promise<boolean> {
+  const refreshToken = (api.getState() as RootState).auth.refreshToken
+  if (!refreshToken) {
+    api.dispatch(logout())
+    return false
+  }
+
+  const refreshResult = (await rawBaseQuery(
+    { url: '/auth/refresh', method: 'POST', body: { refreshToken } },
+    api,
+    extraOptions,
+  )) as BaseQueryResult
+
+  if (refreshResult.data && typeof refreshResult.data === 'object') {
+    const payload = refreshResult.data as RefreshEnvelope
+    const source = payload.data?.session ?? payload.session ?? payload.data ?? payload
+    const newAccess = source?.accessToken ?? source?.access_token
+    const newRefresh = source?.refreshToken ?? source?.refresh_token ?? refreshToken
+    if (newAccess) {
+      api.dispatch(setTokens({ accessToken: newAccess, refreshToken: newRefresh }))
+      return true
+    }
+  }
+
+  api.dispatch(logout())
+  return false
+}
+
+function refreshOnce(
+  api: Parameters<BaseQueryFn>[1],
+  extraOptions: Parameters<BaseQueryFn>[2],
+): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = performRefresh(api, extraOptions).finally(() => {
+      refreshInFlight = null
+    })
+  }
+  return refreshInFlight
 }
 
 function unwrapEnvelope(result: BaseQueryResult): BaseQueryResult {
@@ -74,36 +132,10 @@ const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQue
   extraOptions,
 ) => {
   let result = (await rawBaseQuery(args, api, extraOptions)) as BaseQueryResult
-  if (result.error && result.error.status === 401) {
-    const state = api.getState() as RootState
-    const refreshToken = state.auth.refreshToken
-    if (refreshToken) {
-      const refreshResult = (await rawBaseQuery(
-        {
-          url: '/auth/refresh',
-          method: 'POST',
-          body: { refreshToken },
-        },
-        api,
-        extraOptions,
-      )) as BaseQueryResult
-      if (refreshResult.data && typeof refreshResult.data === 'object') {
-        const payload = refreshResult.data as RefreshEnvelope
-        const source = payload.data?.session ?? payload.session ?? payload.data ?? payload
-        const newAccess = source?.accessToken ?? source?.access_token
-        const newRefresh = source?.refreshToken ?? source?.refresh_token ?? refreshToken
-        if (newAccess) {
-          api.dispatch(setTokens({ accessToken: newAccess, refreshToken: newRefresh }))
-          // retry original query
-          result = (await rawBaseQuery(args, api, extraOptions)) as BaseQueryResult
-        } else {
-          api.dispatch(logout())
-        }
-      } else {
-        api.dispatch(logout())
-      }
-    } else {
-      api.dispatch(logout())
+  if (result.error && result.error.status === 401 && !NO_REFRESH_PATHS.has(requestPath(args))) {
+    const refreshed = await refreshOnce(api, extraOptions)
+    if (refreshed) {
+      result = (await rawBaseQuery(args, api, extraOptions)) as BaseQueryResult
     }
   }
   const unwrapped = unwrapEnvelope(result)

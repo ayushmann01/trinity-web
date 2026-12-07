@@ -23,9 +23,9 @@ export const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
-    setTokens(state, action: PayloadAction<{ accessToken: string; refreshToken: string }>) {
+    setTokens(state, action: PayloadAction<{ accessToken: string; refreshToken?: string | null }>) {
       state.accessToken = action.payload.accessToken
-      state.refreshToken = action.payload.refreshToken
+      if (action.payload.refreshToken) state.refreshToken = action.payload.refreshToken
     },
     setUser(state, action: PayloadAction<AuthUser | null>) {
       state.user = action.payload
