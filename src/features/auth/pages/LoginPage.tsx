@@ -1,54 +1,73 @@
-import { z } from 'zod'
 import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
+import { zodResolver } from '@/shared/lib/zodResolver'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { Button } from '@/shared/ui/button'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { AuthPageFrame } from '@/features/auth/components/AuthPageFrame'
-import { useLoginMutation } from '@/features/auth/api/authApi'
+import { FieldMessage, FormAlert, FormStatus } from '@/features/auth/components/FormMessages'
+import { authErrorDetails, authErrorMessage } from '@/features/auth/api/errors'
+import { readSession, useLoginMutation } from '@/features/auth/api/authApi'
+import { loginSchema, type LoginValues } from '@/features/auth/schemas'
+import { safeReturnPath } from '@/features/auth/lib/returnPath'
 import { toast } from 'sonner'
-
-const schema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-})
-type FormValues = z.infer<typeof schema>
 
 export function LoginPage() {
   const [login, { isLoading }] = useLoginMutation()
   const navigate = useNavigate()
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: '' } })
+  const location = useLocation()
+  const [searchParams] = useSearchParams()
+  const notice =
+    location.state && typeof location.state === 'object' && 'notice' in location.state
+      ? String((location.state as { notice?: unknown }).notice ?? '')
+      : ''
+  const form = useForm<LoginValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: '', password: '' },
+  })
 
-  const onSubmit = async (values: FormValues) => {
+  const onSubmit = async (values: LoginValues) => {
     try {
-      await login(values).unwrap()
+      const data = await login(values).unwrap()
+      if (!readSession(data)) {
+        const message = data.message || 'Sign-in did not return a session'
+        form.setError('root', { message })
+        toast.error(message)
+        return
+      }
       toast.success('Welcome back')
-      navigate('/app/projects')
-    } catch (e) {
-      const msg = (e as { data?: { message?: string } })?.data?.message
-      toast.error(msg || 'Login failed')
+      navigate(safeReturnPath(searchParams.get('from')) ?? '/app/projects', { replace: true })
+    } catch (error) {
+      const { fieldErrors } = authErrorDetails(error)
+      if (fieldErrors.email) form.setError('email', { message: fieldErrors.email })
+      if (fieldErrors.password) form.setError('password', { message: fieldErrors.password })
+      const message = authErrorMessage(error, 'Login failed')
+      if (!fieldErrors.email && !fieldErrors.password) form.setError('root', { message })
+      toast.error(message)
     }
   }
 
   return (
     <AuthPageFrame>
       <h1 className="text-2xl font-semibold mb-6">Sign in</h1>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+      <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        <FormStatus message={notice} />
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" {...form.register('email')} />
-          {form.formState.errors.email && (
-            <p className="text-sm text-destructive">{form.formState.errors.email.message}</p>
-          )}
+          <Input id="email" type="email" autoComplete="email" {...form.register('email')} />
+          <FieldMessage message={form.formState.errors.email?.message} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="password">Password</Label>
-          <Input id="password" type="password" {...form.register('password')} />
-          {form.formState.errors.password && (
-            <p className="text-sm text-destructive">{form.formState.errors.password.message}</p>
-          )}
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            {...form.register('password')}
+          />
+          <FieldMessage message={form.formState.errors.password?.message} />
         </div>
+        <FormAlert message={form.formState.errors.root?.message} />
         <Button disabled={isLoading} className="w-full" type="submit">
           {isLoading ? 'Signing in...' : 'Sign in'}
         </Button>

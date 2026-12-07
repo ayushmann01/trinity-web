@@ -1,44 +1,51 @@
-import { z } from 'zod'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
+import { zodResolver } from '@/shared/lib/zodResolver'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { Button } from '@/shared/ui/button'
 import { Link } from 'react-router-dom'
 import { AuthPageFrame } from '@/features/auth/components/AuthPageFrame'
+import { FieldMessage, FormAlert, FormStatus } from '@/features/auth/components/FormMessages'
+import { authErrorMessage } from '@/features/auth/api/errors'
 import { useForgotPasswordMutation } from '@/features/auth/api/authApi'
+import { forgotSchema, type ForgotValues } from '@/features/auth/schemas'
 import { toast } from 'sonner'
 
-const schema = z.object({
-  email: z.string().email(),
-})
-type FormValues = z.infer<typeof schema>
+const SENT = 'If that email exists, reset instructions were sent'
 
 export function ForgotPasswordPage() {
   const [forgot, { isLoading }] = useForgotPasswordMutation()
-  const form = useForm<FormValues>({ resolver: zodResolver(schema) })
+  const [sent, setSent] = useState(false)
+  const form = useForm<ForgotValues>({
+    resolver: zodResolver(forgotSchema),
+    defaultValues: { email: '' },
+  })
 
-  const onSubmit = async (values: FormValues) => {
+  const onSubmit = async (values: ForgotValues) => {
+    setSent(false)
     try {
       await forgot(values).unwrap()
-      toast.success('If that email exists, reset instructions were sent')
-    } catch (e) {
-      const msg = (e as { data?: { message?: string } })?.data?.message
-      toast.error(msg || 'Failed to request reset')
+      setSent(true)
+      toast.success(SENT)
+    } catch (error) {
+      const message = authErrorMessage(error, 'Failed to request reset')
+      form.setError('root', { message })
+      toast.error(message)
     }
   }
 
   return (
     <AuthPageFrame>
       <h1 className="text-2xl font-semibold mb-6">Forgot password</h1>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+      <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        <FormStatus message={sent ? SENT : null} />
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" {...form.register('email')} />
-          {form.formState.errors.email && (
-            <p className="text-sm text-destructive">{form.formState.errors.email.message}</p>
-          )}
+          <Input id="email" type="email" autoComplete="email" {...form.register('email')} />
+          <FieldMessage message={form.formState.errors.email?.message} />
         </div>
+        <FormAlert message={form.formState.errors.root?.message} />
         <Button disabled={isLoading} className="w-full" type="submit">
           {isLoading ? 'Sending...' : 'Send reset link'}
         </Button>
